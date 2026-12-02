@@ -4,12 +4,16 @@ import com.alerta.sistema_alerta_inundaciones.GEOGLOWS.LectorDatosIngresados;
 import com.alerta.sistema_alerta_inundaciones.observado.CatalogoEstacionesCaudal;
 import com.alerta.sistema_alerta_inundaciones.observado.EstacionCaudal;
 import com.alerta.sistema_alerta_inundaciones.observado.UmbralesMedidos;
+import com.alerta.sistema_alerta_inundaciones.observado.CaudalObservadoDTO;
 import org.junit.jupiter.api.Test;
+
+import java.time.Instant;
 
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CalibracionUmbralesTest {
@@ -70,5 +74,21 @@ class CalibracionUmbralesTest {
         assertEquals("VIGILANCIA", MEDIDOS.nivel(1500));
         assertEquals("ALERTA", MEDIDOS.nivel(2100));
         assertEquals("EMERGENCIA", MEDIDOS.nivel(3530));
+    }
+
+    @Test
+    void entregaElCaudalMedidoDeLaEstacionDelTramo() {
+        EstacionCaudal chico = new EstacionCaudal("CHI", "Chico", "Cuenca Alhajuela.Chagres", 9.26, -79.51,
+                "Discharge.CHI_Q@CHI", null, List.of(TRAMO), MEDIDOS);
+        Instant hora = Instant.now();
+        CaudalObservadoDTO dto = new CaudalObservadoDTO(true, CaudalObservadoDTO.FUENTE, "CHI", "Chico", 9.26, -79.51,
+                0.0, 1286.0, hora, 1286.0, 50.0, List.of(), hora, null, MEDIDOS, "NORMAL");
+        ProveedorDatosRiesgoGeoglows p = new ProveedorDatosRiesgoGeoglows(null, null,
+                new CatalogoEstacionesCaudal(List.of(chico), 15), (r, n, la, lo) -> dto);
+
+        DatosRiesgoTramo.CaudalMedido m = p.medido(TRAMO, "Chagres", 9.26, -79.51);
+        assertEquals(1286.0, m.caudal());
+        assertEquals(1391.7, m.q2());
+        assertNull(p.medido(123L, "Otro", 9.0, -79.0));
     }
 }

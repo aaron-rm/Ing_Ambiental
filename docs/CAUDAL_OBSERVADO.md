@@ -149,6 +149,15 @@ en el portal.
 
 Limitación: 11 a 15 años son pocos para Q25; el valor es orientativo.
 
+### El caudal medido también decide la alerta
+
+Para los tramos con estación y caudales de riesgo propios (hoy Chico y Candelaria), el evaluador suma un tercer nivel:
+
+- **Nivel medido:** último caudal medido (de menos de 3 h) contra Q2/Q5/Q25 medidos de la estación (sin factor de calibración).
+- **Nivel final:** `máx(nivel por caudal pronosticado calibrado, nivel por lluvia, nivel medido)`.
+- Una medición reciente basta para que el resultado sea confiable aunque el pronóstico esté viejo.
+- `EvaluacionRiesgo` y `AlertaRioDTO` exponen `nivelMedido`/`nivelRiesgoMedido` y `caudalMedido`; si el portal falla, la evaluación sigue solo con el pronóstico.
+
 ## Formato confirmado de la exportación
 
 `GET https://panama.aquaticinformatics.net/Export/DataSet?DataSet=Discharge.CHI_Q%40CHI&DateRange=Custom&StartTime=2026-11-30&EndTime=2026-12-03&ExportFormat=csv&Compressed=false&RoundData=False`

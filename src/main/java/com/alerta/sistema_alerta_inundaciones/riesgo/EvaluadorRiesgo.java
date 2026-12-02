@@ -20,12 +20,19 @@ import java.util.Locale;
  *    (o los de referencia si la API de periodos de retorno no responde).
  *  - Nivel por lluvia: máximo acumulado en 24 h contra umbrales configurables
  *    PROVISIONALES, documentados como experimentales.
- *  - Nivel final: el mayor de ambos.
+ *  - Nivel medido: si el tramo tiene una estación del Canal con caudales de
+ *    riesgo propios, su último caudal medido (de menos de 3 h) contra esos
+ *    Q2/Q5/Q25 medidos. Así una crecida que ya está pasando no se pierde
+ *    aunque el pronóstico global no la vea.
+ *  - Nivel final: el mayor de los tres.
  *  - Si el pronóstico de caudal no es reciente, el resultado se marca como no
  *    confiable y no debe generar notificaciones push.
  */
 @Component
 public class EvaluadorRiesgo {
+
+    /** Antigüedad máxima de una medición para usarla en el nivel final. */
+    static final Duration MAX_EDAD_MEDIDO = Duration.ofHours(3);
 
     private final PropiedadesRiesgo propiedades;
 
@@ -113,10 +120,25 @@ public class EvaluadorRiesgo {
                     : "No hay datos de precipitación disponibles para esta zona.");
         }
 
-        NivelAlerta nivelFinal = mayor(nivelCaudal, nivelLluvia);
-        boolean confiable = caudalFresco;
+        DatosRiesgoTramo.CaudalMedido medido = datos.medido();
+        boolean medidoFresco = medido != null && medido.fecha() != null && Double.isFinite(medido.caudal())
+                && !medido.fecha().isBefore(ahora.minus(MAX_EDAD_MEDIDO));
+        NivelAlerta nivelMedido = NivelAlerta.NORMAL;
+        if (medidoFresco) {
+            nivelMedido = nivelPorMedido(medido);
+            factores.add(String.format(Locale.US,
+                    "Caudal medido en la %s: %.2f m³/s (umbrales medidos: vigilancia %.1f, alerta %.1f, emergencia %.1f m³/s).",
+                    medido.estacion(), medido.caudal(), medido.q2(), medido.q5(), medido.q25()));
+        } else if (medido != null) {
+            advertencias.add("La última medición de la " + medido.estacion()
+                    + " tiene más de 3 horas; no se usó para el nivel final.");
+        }
+
+        NivelAlerta nivelFinal = mayor(mayor(nivelCaudal, nivelLluvia), nivelMedido);
+        // Una medición reciente es un dato real: basta para confirmar el nivel aunque el pronóstico sea viejo.
+        boolean confiable = caudalFresco || medidoFresco;
         EstadoDatos estadoDatos;
-        if (!caudalFresco) {
+        if (!caudalFresco && !medidoFresco) {
             estadoDatos = fechaCaudalConocida ? EstadoDatos.DESACTUALIZADOS : EstadoDatos.INSUFICIENTES;
         } else if (lluviaDisponible && lluviaFresca) {
             estadoDatos = EstadoDatos.COMPLETOS;
@@ -129,6 +151,10 @@ public class EvaluadorRiesgo {
         }
 
         String mensaje = construirMensaje(nivelFinal, datos, nivelCaudal, nivelLluvia, confiable, estadoDatos);
+        if (medidoFresco && confiable) {
+            mensaje += String.format(Locale.US, " Caudal medido ahora: %.1f m3/s (nivel %s).",
+                    medido.caudal(), textoNivel(nivelMedido));
+        }
 
         return new EvaluacionRiesgo(
                 datos.reachId(),
@@ -153,8 +179,30 @@ public class EvaluadorRiesgo {
                 datos.fuenteUmbrales(),
                 List.copyOf(factores),
                 List.copyOf(advertencias),
-                mensaje
+                mensaje,
+                nivelMedido,
+                medidoFresco ? redondear(medido.caudal()) : null
         );
+    }
+
+    /**
+     * Clasifica el último caudal medido contra los Q2/Q5/Q25 calculados con los
+     * máximos anuales de la propia estación.
+     *
+     * @param medido medición y umbrales de la estación
+     * @return nivel de alerta correspondiente
+     */
+    public NivelAlerta nivelPorMedido(DatosRiesgoTramo.CaudalMedido medido) {
+        if (medido.caudal() >= medido.q25()) {
+            return NivelAlerta.EMERGENCIA;
+        }
+        if (medido.caudal() >= medido.q5()) {
+            return NivelAlerta.ALERTA;
+        }
+        if (medido.caudal() >= medido.q2()) {
+            return NivelAlerta.VIGILANCIA;
+        }
+        return NivelAlerta.NORMAL;
     }
 
     /**

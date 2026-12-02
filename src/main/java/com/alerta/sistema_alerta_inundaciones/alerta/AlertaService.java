@@ -189,6 +189,8 @@ public class AlertaService {
         dto.setFuenteUmbrales(evaluacion.fuenteUmbrales());
         dto.setNivelRiesgoCaudal(evaluacion.nivelCaudal().name());
         dto.setNivelRiesgoLluvia(evaluacion.nivelLluvia().name());
+        dto.setNivelRiesgoMedido(evaluacion.nivelMedido() != null ? evaluacion.nivelMedido().name() : null);
+        dto.setCaudalMedido(evaluacion.caudalMedido());
         dto.setLluvia24hMm(evaluacion.lluvia24hMm());
         dto.setLluvia72hMm(evaluacion.lluvia72hMm());
         dto.setFactoresRiesgo(evaluacion.factores());
@@ -241,6 +243,11 @@ public class AlertaService {
         if (evaluacion.nivelLluvia().ordinal() > evaluacion.nivelCaudal().ordinal()) {
             recomendaciones.add("El riesgo proviene principalmente de la lluvia pronosticada: "
                     + "aunque el caudal todavía sea bajo, pueden ocurrir crecidas repentinas.");
+        }
+        if (evaluacion.nivelMedido() != null
+                && evaluacion.nivelMedido().ordinal() > evaluacion.nivelCaudal().ordinal()) {
+            recomendaciones.add("El caudal medido ahora en la estación del Canal ya supera lo que indica "
+                    + "el pronóstico: la crecida está ocurriendo.");
         }
         if (!evaluacion.confiable()) {
             recomendaciones.add("Los datos no son completamente confiables; toma esta estimación "

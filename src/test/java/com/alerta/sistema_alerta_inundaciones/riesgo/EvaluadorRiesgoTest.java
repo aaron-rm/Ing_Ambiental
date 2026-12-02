@@ -141,6 +141,45 @@ class EvaluadorRiesgoTest {
                 .anyMatch(a -> a.contains("umbrales de caudal son de referencia")));
     }
 
+    @Test
+    void caudalMedidoElevaElNivelAunqueElPronosticoSeaNormal() {
+        DatosRiesgoTramo base = datos(10.0, Instant.now(), lluviaDisponible(5.0, 8.0, Instant.now()));
+        EvaluacionRiesgo evaluacion = evaluador.evaluar(conMedido(base, 1450.0, Instant.now().minus(20, ChronoUnit.MINUTES)));
+
+        assertEquals(NivelAlerta.NORMAL, evaluacion.nivelCaudal());
+        assertEquals(NivelAlerta.VIGILANCIA, evaluacion.nivelMedido());
+        assertEquals(NivelAlerta.VIGILANCIA, evaluacion.nivel());
+        assertEquals(1450.0, evaluacion.caudalMedido());
+        assertTrue(evaluacion.mensaje().contains("Caudal medido ahora"));
+    }
+
+    @Test
+    void medicionRecienteConfirmaAunqueElPronosticoSeaViejo() {
+        DatosRiesgoTramo base = datos(10.0, Instant.now().minus(3, ChronoUnit.DAYS), sinLluvia());
+        EvaluacionRiesgo evaluacion = evaluador.evaluar(conMedido(base, 3000.0, Instant.now()));
+
+        assertEquals(NivelAlerta.EMERGENCIA, evaluacion.nivel());
+        assertTrue(evaluacion.confiable());
+    }
+
+    @Test
+    void medicionViejaNoSeUsa() {
+        DatosRiesgoTramo base = datos(10.0, Instant.now(), sinLluvia());
+        EvaluacionRiesgo evaluacion = evaluador.evaluar(conMedido(base, 3000.0, Instant.now().minus(5, ChronoUnit.HOURS)));
+
+        assertEquals(NivelAlerta.NORMAL, evaluacion.nivel());
+        assertEquals(NivelAlerta.NORMAL, evaluacion.nivelMedido());
+        assertTrue(evaluacion.advertencias().stream().anyMatch(a -> a.contains("más de 3 horas")));
+    }
+
+    private DatosRiesgoTramo conMedido(DatosRiesgoTramo d, double caudal, Instant fecha) {
+        return new DatosRiesgoTramo(d.reachId(), d.nombreRio(), d.latitud(), d.longitud(), d.caudalActual(),
+                d.caudalMaximo(), d.umbralVigilancia(), d.umbralAlerta(), d.umbralEmergencia(),
+                d.fechaEmisionCaudal(), d.fuenteCaudal(), d.fuenteUmbrales(), d.pronostico(), d.precipitacion(),
+                d.advertencias(), new DatosRiesgoTramo.CaudalMedido(caudal, fecha, "estación Chico (CHI)",
+                1391.7, 2013.3, 2944.9));
+    }
+
     private DatosRiesgoTramo datos(double caudalMaximo, Instant fechaCaudal, DatosPrecipitacion precipitacion) {
         return new DatosRiesgoTramo(
                 1L, "Río de prueba", 9.08, -79.28,
