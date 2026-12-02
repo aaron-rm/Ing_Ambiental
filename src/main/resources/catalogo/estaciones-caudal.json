@@ -7,7 +7,9 @@
     "longitud": -79.620519,
     "dataSet": "Discharge.Field Visits@ALA",
     "urlExportacion": null,
-    "reachIds": []
+    "reachIds": [
+      770070694
+    ]
   },
   {
     "identificador": "BAT",
@@ -17,7 +19,9 @@
     "longitud": -80.500646,
     "dataSet": "Discharge.Field Visits@BAT",
     "urlExportacion": null,
-    "reachIds": []
+    "reachIds": [
+      770072786
+    ]
   },
   {
     "identificador": "BURA",
@@ -27,7 +31,9 @@
     "longitud": -80.174806,
     "dataSet": "Discharge.Field Visits@BURA",
     "urlExportacion": null,
-    "reachIds": []
+    "reachIds": [
+      770059262
+    ]
   },
   {
     "identificador": "CAN",
@@ -37,7 +43,9 @@
     "longitud": -80.0625,
     "dataSet": "Discharge.CAN_Q@CAN",
     "urlExportacion": null,
-    "reachIds": []
+    "reachIds": [
+      770058225
+    ]
   },
   {
     "identificador": "CDL",
@@ -47,7 +55,9 @@
     "longitud": -79.522137,
     "dataSet": "Discharge.CDL_Q@CDL",
     "urlExportacion": null,
-    "reachIds": []
+    "reachIds": [
+      770050929
+    ]
   },
   {
     "identificador": "CHI",
@@ -57,7 +67,9 @@
     "longitud": -79.5097,
     "dataSet": "Discharge.CHI_Q@CHI",
     "urlExportacion": null,
-    "reachIds": []
+    "reachIds": [
+      770051973
+    ]
   },
   {
     "identificador": "CHR",
@@ -67,7 +79,9 @@
     "longitud": -79.990278,
     "dataSet": "Discharge.CHR_Q@CHR",
     "urlExportacion": null,
-    "reachIds": []
+    "reachIds": [
+      770065503
+    ]
   },
   {
     "identificador": "CNT",
@@ -77,7 +91,9 @@
     "longitud": -79.746785,
     "dataSet": "Discharge.CNT_Q@CNT",
     "urlExportacion": null,
-    "reachIds": []
+    "reachIds": [
+      770039490
+    ]
   },
   {
     "identificador": "CQA",
@@ -87,7 +103,9 @@
     "longitud": -79.825914,
     "dataSet": "Discharge.CQA_Q@CQA",
     "urlExportacion": null,
-    "reachIds": []
+    "reachIds": [
+      770036382
+    ]
   },
   {
     "identificador": "GRM",
@@ -97,7 +115,9 @@
     "longitud": -79.520388,
     "dataSet": "Discharge.GRM_Q@GRM",
     "urlExportacion": null,
-    "reachIds": []
+    "reachIds": [
+      770038455
+    ]
   },
   {
     "identificador": "GTC",
@@ -107,7 +127,9 @@
     "longitud": -79.65968,
     "dataSet": "Discharge.Field Visits@GTC",
     "urlExportacion": null,
-    "reachIds": []
+    "reachIds": [
+      770065494
+    ]
   },
   {
     "identificador": "LMA",
@@ -117,7 +139,9 @@
     "longitud": -80.22114,
     "dataSet": "Discharge.Field Visits@LMA",
     "urlExportacion": null,
-    "reachIds": []
+    "reachIds": [
+      770058226
+    ]
   },
   {
     "identificador": "PEL",
@@ -127,7 +151,9 @@
     "longitud": -79.5611,
     "dataSet": "Discharge.PEL_Q@PEL",
     "urlExportacion": null,
-    "reachIds": []
+    "reachIds": [
+      770054048
+    ]
   },
   {
     "identificador": "THE",
@@ -137,7 +163,9 @@
     "longitud": -80.181155591,
     "dataSet": "Discharge.Field Visits@THE",
     "urlExportacion": null,
-    "reachIds": []
+    "reachIds": [
+      770067583
+    ]
   },
   {
     "identificador": "TIN",
@@ -147,6 +175,8 @@
     "longitud": -79.893893,
     "dataSet": "Discharge.Field Visits@TIN",
     "urlExportacion": null,
-    "reachIds": []
+    "reachIds": [
+      770051980
+    ]
   }
 ]

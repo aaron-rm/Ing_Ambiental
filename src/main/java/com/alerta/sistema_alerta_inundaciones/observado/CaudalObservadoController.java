@@ -44,7 +44,7 @@ public class CaudalObservadoController {
             return ResponseEntity.ok(CaudalObservadoDTO.noDisponible(null, null,
                     "El río no tiene coordenadas de referencia."));
         }
-        return ResponseEntity.ok(proveedor.obtener(rio.getGeoglowsId(), rio.getLatitud(), rio.getLongitud()));
+        return ResponseEntity.ok(proveedor.obtener(rio.getGeoglowsId(), rio.getNombre(), rio.getLatitud(), rio.getLongitud()));
     }
 
     /**

@@ -1,9 +1,8 @@
 package com.alerta.sistema_alerta_inundaciones.observado;
 
-import com.alerta.sistema_alerta_inundaciones.rio.CrearRioRequest;
+import com.alerta.sistema_alerta_inundaciones.rio.GeometriaTramoClient;
 import com.alerta.sistema_alerta_inundaciones.rio.Rio;
 import com.alerta.sistema_alerta_inundaciones.rio.RioRepository;
-import com.alerta.sistema_alerta_inundaciones.rio.RioService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -12,43 +11,52 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 
 /**
- * Registra como ríos de la app los puntos de las estaciones de caudal del Canal
- * de Panamá, para que aparezcan en el mapa con el caudal simulado de GEOGloWS y
- * el medido de AQUARIUS.
+ * Guarda en la base de datos un río por cada estación de caudal del Canal de
+ * Panamá, para que aparezcan en el mapa con el caudal simulado de GEOGloWS y el
+ * medido de AQUARIUS.
  *
- * Corre en segundo plano al arrancar. Para cada estación con coordenadas, si no
- * hay ya un río a menos de {@value #RADIO_EXISTENTE_KM} km, se crea igual que
- * cuando un usuario agrega un río: se busca el tramo de GEOGloWS más cercano y
- * su geometría. Se puede apagar con {@code caudal.aquarius.registrar-rios=false}.
+ * El tramo de GEOGloWS de cada estación viene fijo en
+ * {@code catalogo/estaciones-caudal.json} ({@code reachIds}): se eligió el tramo
+ * con mayor área de drenaje a menos de 1,5 km de la estación, porque el tramo
+ * "más cercano" suele ser un afluente pequeño. Así el registro no depende de la
+ * API de GEOGloWS al arrancar.
+ *
+ * Es idempotente: si el río ya existe (mismo tramo o creado antes para la
+ * estación), lo actualiza en lugar de duplicarlo. Se apaga con
+ * {@code caudal.aquarius.registrar-rios=false}.
  */
 @Component
 public class RegistradorRiosEstaciones implements ApplicationRunner {
 
+    /** Marca en {@code creado_por} de los ríos creados por este registrador. */
+    static final String CREADOR = "estaciones-canal";
+
     private static final Logger log = LoggerFactory.getLogger(RegistradorRiosEstaciones.class);
     private static final double RADIO_EXISTENTE_KM = 1.0;
-    private static final long PAUSA_MS = 2000L;
 
     private final CatalogoEstacionesCaudal catalogo;
     private final RioRepository rioRepository;
-    private final RioService rioService;
+    private final GeometriaTramoClient geometriaTramoClient;
     private final boolean habilitado;
 
     /**
      * Crea el registrador.
      *
-     * @param catalogo      estaciones de caudal
-     * @param rioRepository repositorio de ríos
-     * @param rioService    servicio que crea ríos buscando el tramo de GEOGloWS
-     * @param habilitado    si es {@code false} no se registra nada
+     * @param catalogo             estaciones de caudal
+     * @param rioRepository        repositorio de ríos
+     * @param geometriaTramoClient cliente para descargar la geometría del tramo (opcional)
+     * @param habilitado           si es {@code false} no se registra nada
      */
     public RegistradorRiosEstaciones(CatalogoEstacionesCaudal catalogo, RioRepository rioRepository,
-                                     RioService rioService,
+                                     GeometriaTramoClient geometriaTramoClient,
                                      @Value("${caudal.aquarius.registrar-rios:true}") boolean habilitado) {
         this.catalogo = catalogo;
         this.rioRepository = rioRepository;
-        this.rioService = rioService;
+        this.geometriaTramoClient = geometriaTramoClient;
         this.habilitado = habilitado;
     }
 
@@ -57,36 +65,96 @@ public class RegistradorRiosEstaciones implements ApplicationRunner {
         if (!habilitado || catalogo.estaciones().isEmpty()) {
             return;
         }
-        Thread hilo = new Thread(this::registrar, "registrador-rios-estaciones");
+        // En segundo plano: descargar las geometrías puede tardar y no debe frenar el arranque.
+        Thread hilo = new Thread(() -> {
+            try {
+                registrar();
+            } catch (Exception e) {
+                log.warn("No se pudieron registrar los ríos de las estaciones de caudal: {}", e.getMessage());
+            }
+        }, "registrador-rios-estaciones");
         hilo.setDaemon(true);
         hilo.start();
     }
 
-    /** Crea los ríos que faltan; se expone para pruebas. */
-    void registrar() {
-        int creados = 0;
-        boolean primera = true;
+    /**
+     * Crea o actualiza en la base de datos el río de cada estación.
+     *
+     * @return cantidad de ríos creados o actualizados
+     */
+    int registrar() {
+        int cambios = 0;
         for (EstacionCaudal e : catalogo.estaciones()) {
-            if (!e.tieneCoordenadas() || existeRioCerca(e)) {
+            Long reachId = e.reachIds() == null || e.reachIds().isEmpty() ? null : e.reachIds().get(0);
+            if (!e.tieneCoordenadas() || reachId == null) {
                 continue;
             }
             try {
-                if (!primera) {
-                    Thread.sleep(PAUSA_MS);
+                if (registrarEstacion(e, reachId)) {
+                    cambios++;
                 }
-                primera = false;
-                rioService.crearRio(new CrearRioRequest(nombreRio(e), e.latitud(), e.longitud()), null);
-                creados++;
-                log.info("Río registrado para la estación {} ({}).", e.identificador(), e.nombre());
-            } catch (InterruptedException ex) {
-                Thread.currentThread().interrupt();
-                return;
             } catch (Exception ex) {
                 log.warn("No se pudo registrar el río de la estación {}: {}", e.identificador(), ex.getMessage());
             }
         }
-        if (creados > 0) {
-            log.info("Ríos registrados a partir de estaciones de caudal: {}.", creados);
+        log.info("Ríos de estaciones de caudal del Canal: {} creados o actualizados, {} estaciones en el catálogo.",
+                cambios, catalogo.estaciones().size());
+        return cambios;
+    }
+
+    // Devuelve true si creó o modificó el río.
+    private boolean registrarEstacion(EstacionCaudal e, Long reachId) {
+        Optional<Rio> mismoTramo = rioRepository.findFirstByGeoglowsId(reachId);
+        if (mismoTramo.isPresent()) {
+            return completarGeometria(mismoTramo.get());
+        }
+        String nombre = nombreRio(e);
+        Optional<Rio> anterior = rioRepository.findAll().stream()
+                .filter(r -> r.getLatitud() != null && r.getLongitud() != null)
+                .filter(r -> CatalogoEstacionesCaudal.distanciaKm(r.getLatitud(), r.getLongitud(),
+                        e.latitud(), e.longitud()) <= RADIO_EXISTENTE_KM)
+                .filter(r -> CREADOR.equals(r.getCreadoPor()) || r.getCreadoPor() == null
+                        && Objects.equals(r.getNombre(), nombre))
+                .findFirst();
+
+        Rio rio = anterior.orElseGet(() -> new Rio(nombre, reachId, e.latitud(), e.longitud()));
+        boolean cambioTramo = !reachId.equals(rio.getGeoglowsId());
+        rio.setGeoglowsId(reachId);
+        rio.setLatitud(e.latitud());
+        rio.setLongitud(e.longitud());
+        rio.setCreadoPor(CREADOR);
+        if (cambioTramo) {
+            rio.setGeometria(null);
+        }
+        if (rio.getGeometria() == null) {
+            buscarGeometria(reachId).ifPresent(rio::setGeometria);
+        }
+        rioRepository.save(rio);
+        log.info("Río {} para la estación {} (tramo {}).", anterior.isPresent() ? "actualizado" : "creado",
+                e.identificador(), reachId);
+        return true;
+    }
+
+    private boolean completarGeometria(Rio rio) {
+        if (rio.getGeometria() != null) {
+            return false;
+        }
+        Optional<String> geometria = buscarGeometria(rio.getGeoglowsId());
+        geometria.ifPresent(g -> {
+            rio.setGeometria(g);
+            rioRepository.save(rio);
+        });
+        return geometria.isPresent();
+    }
+
+    private Optional<String> buscarGeometria(Long reachId) {
+        if (geometriaTramoClient == null) {
+            return Optional.empty();
+        }
+        try {
+            return geometriaTramoClient.buscar(reachId);
+        } catch (Exception ex) {
+            return Optional.empty();
         }
     }
 
@@ -102,10 +170,8 @@ public class RegistradorRiosEstaciones implements ApplicationRunner {
         return nombre.length() > 100 ? nombre.substring(0, 100) : nombre;
     }
 
-    private boolean existeRioCerca(EstacionCaudal e) {
-        List<Rio> rios = rioRepository.findAll();
-        return rios.stream().anyMatch(r -> r.getLatitud() != null && r.getLongitud() != null
-                && CatalogoEstacionesCaudal.distanciaKm(r.getLatitud(), r.getLongitud(), e.latitud(), e.longitud())
-                <= RADIO_EXISTENTE_KM);
+    /** @return estaciones del catálogo (para pruebas) */
+    List<EstacionCaudal> estaciones() {
+        return catalogo.estaciones();
     }
 }

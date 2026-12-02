@@ -46,12 +46,14 @@ public class AquariusCliente implements ProveedorCaudalObservado {
     private final Duration cacheTtl;
     private final Duration antiguedadMaxima;
     private final ZoneOffset zonaPorDefecto;
+    private final HistorialCaudal historial;
     private final Map<String, EntradaCache> cache = new ConcurrentHashMap<>();
 
     /**
      * Crea el cliente de producción.
      *
      * @param catalogo             estaciones de caudal disponibles
+     * @param historial            almacén de las mediciones en la base de datos
      * @param habilitado           si es {@code false} no se consulta el portal
      * @param urlBase              URL base del portal
      * @param plantillaExportacion plantilla de la URL de exportación CSV
@@ -64,6 +66,7 @@ public class AquariusCliente implements ProveedorCaudalObservado {
     @Autowired
     public AquariusCliente(
             CatalogoEstacionesCaudal catalogo,
+            HistorialCaudal historial,
             @Value("${caudal.aquarius.habilitado:true}") boolean habilitado,
             @Value("${caudal.aquarius.url-base:https://panama.aquaticinformatics.net}") String urlBase,
             @Value("${caudal.aquarius.url-exportacion:/Export/DataSet?DataSet={dataset}&DateRange=Custom&StartTime={inicio}&EndTime={fin}&ExportFormat=csv&Compressed=false&RoundData=False}")
@@ -75,13 +78,14 @@ public class AquariusCliente implements ProveedorCaudalObservado {
             @Value("${caudal.aquarius.zona:-05:00}") String zona) {
         this(crearRestClient(timeoutSegundos), catalogo, habilitado, urlBase, plantillaExportacion, dias,
                 Duration.ofMinutes(Math.max(1, cacheMinutos)), Duration.ofHours(Math.max(1, horasAntiguedad)),
-                ZoneOffset.of(zona));
+                ZoneOffset.of(zona), historial);
     }
 
     /** Constructor para pruebas. */
     AquariusCliente(RestClient restClient, CatalogoEstacionesCaudal catalogo, boolean habilitado, String urlBase,
                     String plantillaExportacion, int dias, Duration cacheTtl, Duration antiguedadMaxima,
-                    ZoneOffset zonaPorDefecto) {
+                    ZoneOffset zonaPorDefecto, HistorialCaudal historial) {
+        this.historial = historial == null ? HistorialCaudal.NINGUNO : historial;
         this.restClient = restClient;
         this.catalogo = catalogo;
         this.habilitado = habilitado;
@@ -102,43 +106,92 @@ public class AquariusCliente implements ProveedorCaudalObservado {
     }
 
     @Override
-    public CaudalObservadoDTO obtener(Long reachId, double latitud, double longitud) {
+    public CaudalObservadoDTO obtener(Long reachId, String nombreRio, double latitud, double longitud) {
         if (!habilitado) {
             return CaudalObservadoDTO.noDisponible(null, null,
                     "La consulta de caudal medido está desactivada (caudal.aquarius.habilitado=false).");
         }
-        Optional<CatalogoEstacionesCaudal.Coincidencia> coincidencia = catalogo.buscar(reachId, latitud, longitud);
+        Optional<CatalogoEstacionesCaudal.Coincidencia> coincidencia =
+                catalogo.buscar(reachId, nombreRio, latitud, longitud);
         if (coincidencia.isEmpty()) {
             String motivo = catalogo.estaciones().isEmpty()
                     ? "Todavía no hay estaciones de caudal configuradas (catalogo/estaciones-caudal.json)."
                     : String.format(java.util.Locale.US,
-                    "No hay una estación de caudal medido a menos de %.0f km de este río.", catalogo.radioKm());
+                    "No hay una estación de caudal medido a menos de %.0f km de este punto del río.",
+                    catalogo.radioKm());
             return CaudalObservadoDTO.noDisponible(null, null, motivo);
         }
-        EstacionCaudal estacion = coincidencia.get().estacion();
-        Double distancia = redondear(coincidencia.get().distanciaKm());
+        return conDistancia(consultarEstacion(coincidencia.get().estacion(), false),
+                redondear(coincidencia.get().distanciaKm()));
+    }
 
+    /**
+     * Descarga los datos de una estación y guarda en la base de datos los puntos nuevos.
+     * Lo usa la sincronización periódica.
+     *
+     * @param estacion estación a sincronizar
+     * @return resultado de la consulta
+     */
+    public CaudalObservadoDTO sincronizar(EstacionCaudal estacion) {
+        return consultarEstacion(estacion, true);
+    }
+
+    // Usa la caché vigente o consulta el portal; si falla, recurre a la caché vencida o a la base de datos.
+    private CaudalObservadoDTO consultarEstacion(EstacionCaudal estacion, boolean forzar) {
         EntradaCache entrada = cache.get(estacion.identificador());
         Instant ahora = Instant.now();
-        if (entrada != null && entrada.fechaConsulta.plus(cacheTtl).isAfter(ahora)) {
-            return conDistancia(entrada.datos, distancia);
+        if (!forzar && entrada != null && entrada.fechaConsulta.plus(cacheTtl).isAfter(ahora)) {
+            return entrada.datos;
         }
-
+        String motivo;
         try {
-            CaudalObservadoDTO datos = consultar(estacion, distancia, ahora);
+            CaudalObservadoDTO datos = consultar(estacion, null, ahora);
             if (datos.disponible()) {
                 cache.put(estacion.identificador(), new EntradaCache(ahora, datos));
+                guardarEnHistorial(estacion, datos.serie());
                 return datos;
             }
-            return entrada != null ? desdeCache(entrada, distancia, datos.advertencia()) : datos;
+            motivo = datos.advertencia();
         } catch (Exception e) {
             log.warn("No se pudo consultar AQUARIUS para la estación {}: {}", estacion.identificador(), e.getMessage());
-            if (entrada != null) {
-                return desdeCache(entrada, distancia, null);
-            }
-            return CaudalObservadoDTO.noDisponible(estacion, distancia,
-                    "El portal de hidrometeorología del Canal no respondió. Se reintentará más tarde.");
+            motivo = "El portal de hidrometeorología del Canal no respondió.";
         }
+        if (entrada != null) {
+            return desdeCache(entrada, null, motivo);
+        }
+        CaudalObservadoDTO guardado = desdeHistorial(estacion, ahora, motivo);
+        return guardado != null ? guardado : CaudalObservadoDTO.noDisponible(estacion, null,
+                motivo + " Se reintentará más tarde.");
+    }
+
+    private void guardarEnHistorial(EstacionCaudal estacion, List<CaudalObservadoDTO.PuntoCaudal> serie) {
+        try {
+            int nuevas = historial.guardar(estacion, serie);
+            if (nuevas > 0) {
+                log.debug("Guardadas {} mediciones nuevas de la estación {}.", nuevas, estacion.identificador());
+            }
+        } catch (Exception e) {
+            log.warn("No se pudieron guardar las mediciones de la estación {}: {}",
+                    estacion.identificador(), e.getMessage());
+        }
+    }
+
+    // Arma la respuesta con los datos guardados en la base de datos, o null si no hay.
+    private CaudalObservadoDTO desdeHistorial(EstacionCaudal estacion, Instant ahora, String motivo) {
+        List<CaudalObservadoDTO.PuntoCaudal> serie;
+        try {
+            serie = historial.leer(estacion.identificador(), ahora.minus(Duration.ofDays(dias)));
+        } catch (Exception e) {
+            return null;
+        }
+        if (serie.isEmpty()) {
+            return null;
+        }
+        CaudalObservadoDTO base = resumir(estacion, serie, ahora);
+        return new CaudalObservadoDTO(true, base.fuente(), base.estacionId(), base.estacionNombre(),
+                base.estacionLatitud(), base.estacionLongitud(), null, base.caudalActual(), base.fechaUltimoDato(),
+                base.caudalMaximo(), base.caudalMinimo(), base.serie(), base.fechaConsulta(),
+                motivo + " Se muestran las mediciones guardadas en la base de datos.");
     }
 
     // Descarga y procesa la exportación CSV de una estación.
@@ -151,8 +204,14 @@ public class AquariusCliente implements ProveedorCaudalObservado {
         List<CaudalObservadoDTO.PuntoCaudal> serie = ExportacionAquariusParser.parsear(csv, zonaPorDefecto);
         if (serie.isEmpty()) {
             return CaudalObservadoDTO.noDisponible(estacion, distancia,
-                    "El portal respondió, pero no se encontraron datos de caudal en la exportación.");
+                    "El portal respondió, pero no hay datos de caudal de los últimos " + dias + " días.");
         }
+        return resumir(estacion, serie, ahora);
+    }
+
+    // Calcula último valor, máximo y mínimo de una serie y arma la respuesta.
+    private CaudalObservadoDTO resumir(EstacionCaudal estacion, List<CaudalObservadoDTO.PuntoCaudal> serie,
+                                       Instant ahora) {
         CaudalObservadoDTO.PuntoCaudal ultimo = serie.get(serie.size() - 1);
         double max = serie.stream().mapToDouble(CaudalObservadoDTO.PuntoCaudal::caudal).max().orElse(0);
         double min = serie.stream().mapToDouble(CaudalObservadoDTO.PuntoCaudal::caudal).min().orElse(0);
@@ -161,7 +220,7 @@ public class AquariusCliente implements ProveedorCaudalObservado {
                 : null;
         return new CaudalObservadoDTO(
                 true, CaudalObservadoDTO.FUENTE, estacion.identificador(), estacion.nombre(),
-                estacion.latitud(), estacion.longitud(), distancia,
+                estacion.latitud(), estacion.longitud(), null,
                 redondear(ultimo.caudal()), ultimo.fecha(), redondear(max), redondear(min),
                 List.copyOf(serie), ahora, advertencia);
     }
@@ -194,8 +253,8 @@ public class AquariusCliente implements ProveedorCaudalObservado {
 
     private static CaudalObservadoDTO desdeCache(EntradaCache entrada, Double distancia, String detalle) {
         CaudalObservadoDTO p = entrada.datos;
-        String aviso = "El portal no respondió; se muestran datos en caché de " + entrada.fechaConsulta + "."
-                + (detalle != null ? " " + detalle : "");
+        String aviso = (detalle != null ? detalle + " " : "")
+                + "Se muestran los datos consultados el " + entrada.fechaConsulta + ".";
         return new CaudalObservadoDTO(true, p.fuente(), p.estacionId(), p.estacionNombre(), p.estacionLatitud(),
                 p.estacionLongitud(), distancia, p.caudalActual(), p.fechaUltimoDato(), p.caudalMaximo(),
                 p.caudalMinimo(), p.serie(), p.fechaConsulta(), aviso);

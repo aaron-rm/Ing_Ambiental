@@ -12,6 +12,7 @@ import org.springframework.core.io.ResourceLoader;
 import org.springframework.stereotype.Component;
 
 import java.io.InputStream;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -29,6 +30,8 @@ public class CatalogoEstacionesCaudal {
 
     private static final Logger log = LoggerFactory.getLogger(CatalogoEstacionesCaudal.class);
     private static final double RADIO_TIERRA_KM = 6371.0;
+    /** Distancia máxima para asociar por nombre de río (un mismo río puede ser largo). */
+    private static final double RADIO_POR_NOMBRE_KM = 60.0;
 
     private final List<EstacionCaudal> estaciones;
     private final double radioKm;
@@ -78,29 +81,67 @@ public class CatalogoEstacionesCaudal {
     }
 
     /**
-     * Busca la estación que corresponde a un río: primero una asociada a mano a
-     * su tramo y, si no hay, la más cercana dentro del radio configurado.
+     * Busca la estación que corresponde a un río, en este orden:
+     * <ol>
+     *   <li>una estación asociada a mano a su tramo de GEOGloWS ({@code reachIds});</li>
+     *   <li>la estación más cercana dentro del radio configurado;</li>
+     *   <li>la más cercana cuya subcuenca aparece en el nombre del río (por ejemplo,
+     *       un río llamado "Chagres" usa la estación de la subcuenca Chagres), hasta
+     *       {@value #RADIO_POR_NOMBRE_KM} km.</li>
+     * </ol>
+     *
+     * @param reachId   tramo de GEOGloWS del río, o {@code null}
+     * @param nombreRio nombre del río, o {@code null}
+     * @param latitud   latitud del punto del río
+     * @param longitud  longitud del punto del río
+     * @return estación y distancia, o vacío si no hay ninguna aplicable
+     */
+    public Optional<Coincidencia> buscar(Long reachId, String nombreRio, double latitud, double longitud) {
+        if (reachId != null) {
+            for (EstacionCaudal e : estaciones) {
+                if (e.reachIds() != null && e.reachIds().contains(reachId)) {
+                    return Optional.of(new Coincidencia(e, distancia(e, latitud, longitud)));
+                }
+            }
+        }
+        Optional<Coincidencia> cercana = estaciones.stream()
+                .filter(EstacionCaudal::tieneCoordenadas)
+                .map(e -> new Coincidencia(e, distancia(e, latitud, longitud)))
+                .filter(c -> c.distanciaKm() <= radioKm)
+                .min(Comparator.comparingDouble(Coincidencia::distanciaKm));
+        if (cercana.isPresent() || nombreRio == null || nombreRio.isBlank()) {
+            return cercana;
+        }
+        String nombre = " " + normalizar(nombreRio) + " ";
+        return estaciones.stream()
+                .filter(EstacionCaudal::tieneCoordenadas)
+                .filter(e -> e.subcuenca() != null && !normalizar(e.subcuenca()).startsWith("cuenca")
+                        && nombre.contains(" " + normalizar(e.subcuenca()) + " "))
+                .map(e -> new Coincidencia(e, distancia(e, latitud, longitud)))
+                .filter(c -> c.distanciaKm() <= RADIO_POR_NOMBRE_KM)
+                .min(Comparator.comparingDouble(Coincidencia::distanciaKm));
+    }
+
+    /**
+     * Versión sin nombre de río (solo tramo y distancia).
      *
      * @param reachId  tramo de GEOGloWS del río, o {@code null}
      * @param latitud  latitud del punto del río
      * @param longitud longitud del punto del río
-     * @return estación y distancia, o vacío si no hay ninguna aplicable
+     * @return estación y distancia, o vacío
      */
     public Optional<Coincidencia> buscar(Long reachId, double latitud, double longitud) {
-        if (reachId != null) {
-            for (EstacionCaudal e : estaciones) {
-                if (e.reachIds() != null && e.reachIds().contains(reachId)) {
-                    Double distancia = e.tieneCoordenadas()
-                            ? distanciaKm(latitud, longitud, e.latitud(), e.longitud()) : null;
-                    return Optional.of(new Coincidencia(e, distancia));
-                }
-            }
-        }
-        return estaciones.stream()
-                .filter(EstacionCaudal::tieneCoordenadas)
-                .map(e -> new Coincidencia(e, distanciaKm(latitud, longitud, e.latitud(), e.longitud())))
-                .filter(c -> c.distanciaKm() <= radioKm)
-                .min(Comparator.comparingDouble(Coincidencia::distanciaKm));
+        return buscar(reachId, null, latitud, longitud);
+    }
+
+    private static Double distancia(EstacionCaudal e, double latitud, double longitud) {
+        return e.tieneCoordenadas() ? distanciaKm(latitud, longitud, e.latitud(), e.longitud()) : null;
+    }
+
+    // Minúsculas, sin tildes y solo letras y números separados por un espacio.
+    static String normalizar(String texto) {
+        String sinTildes = Normalizer.normalize(texto, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+        return sinTildes.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", " ").strip();
     }
 
     /**

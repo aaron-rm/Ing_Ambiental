@@ -26,12 +26,6 @@ medido es informativo y sirve para validar el modelo.
 | `frontend/src/components/ComparacionCaudal.jsx` | Tarjeta simulado vs. medido en el panel |
 | `scripts/importar_estaciones_aquarius.py` | Convierte el listado exportado del portal en el catálogo |
 
-## Cómo se elige la estación
-
-1. Si una estación tiene en `reachIds` el tramo GEOGloWS del río, se usa esa.
-2. Si no, la estación más cercana dentro de `caudal.aquarius.radio-km` (15 km).
-3. Si no hay ninguna, el panel muestra "Sin dato" con el motivo.
-
 ## Configuración (`application.properties` / variables de entorno)
 
 | Propiedad | Variable | Defecto |
@@ -84,10 +78,49 @@ son series cada 15 min que estaban al día; los demás solo tienen aforos
 | LMA | Las Marías | Cuenca Oeste | 8.884647 | -80.22114 | `Discharge.Field Visits@LMA` |
 | BAT | Batatilla | Cuenca Oeste | 8.917983 | -80.500646 | `Discharge.Field Visits@BAT` |
 
-Al arrancar, `observado/RegistradorRiosEstaciones` crea un río de la app en el
-punto de cada estación (tramo GEOGloWS más cercano, igual que "Agregar río"), con
-nombre "Estación (Subcuenca)", por ejemplo "Chico (Chagres)". No duplica si ya
-hay un río a menos de 1 km. Se apaga con `CAUDAL_AQUARIUS_REGISTRAR_RIOS=false`.
+### Ríos en la base de datos
+
+Al arrancar, `observado/RegistradorRiosEstaciones` guarda en la tabla `rios` un
+río por estación, con nombre "Estación (Subcuenca)", por ejemplo "Chico (Chagres)".
+El tramo de GEOGloWS de cada estación está fijo en `reachIds` del catálogo: es el
+tramo con **mayor área de drenaje a menos de 1,5 km** de la estación (consultado
+en el servicio ArcGIS de GEOGloWS el 2/12/2026). No se usa el "tramo más
+cercano" porque en Chico ese era un afluente de 38 km² con caudal medio de
+0,2 m³/s, en lugar del Chagres (381 km²). Si un río ya fue creado antes para la
+estación, se corrige su tramo; si el tramo ya existe, no se duplica.
+
+| Código | Tramo GEOGloWS | Área de drenaje |
+|---|---|---|
+| CHI | 770051973 | 381 km² |
+| CDL | 770050929 | 151 km² |
+| PEL | 770054048 | 97 km² |
+| GRM | 770038455 | 82 km² |
+| CNT | 770039490 | 120 km² |
+| CAN | 770058225 | 185 km² |
+| CHR | 770065503 | 186 km² |
+| CQA | 770036382 | 66 km² |
+| ALA | 770070694 | 956 km² |
+| TIN | 770051980 | 77 km² |
+| GTC | 770065494 | 83 km² |
+| BURA | 770059262 | 367 km² |
+| THE | 770067583 | 349 km² |
+| LMA | 770058226 | 56 km² |
+| BAT | 770072786 | 738 km² |
+
+### Mediciones en la base de datos
+
+`SincronizadorCaudalObservado` descarga cada 15 min (30 s después de arrancar)
+los últimos 7 días de todas las estaciones y guarda los puntos nuevos en la
+tabla `mediciones_caudal` (`estacion_id`, `fecha`, `caudal_m3s`, `data_set`;
+única por estación y fecha). Si el portal no responde, el panel usa esas
+mediciones guardadas. Se apaga con `CAUDAL_AQUARIUS_SINCRONIZAR=false`.
+
+### Cómo se elige la estación de un río
+
+1. Estación cuyo `reachIds` contiene el tramo del río.
+2. Estación más cercana a menos de 15 km.
+3. Estación cuya subcuenca aparece en el nombre del río (p. ej. un río llamado
+   "Chagres" agregado a mano en Gamboa usa Chico), hasta 60 km.
 
 ## Formato confirmado de la exportación
 
@@ -111,8 +144,7 @@ Timestamp (UTC-05:00),Value (ft^3/s)
 - **Cobertura.** Las estaciones están en la cuenca del Canal y en la Cuenca
   Oeste. Los cuatro ríos del catálogo original (cerca de la UTP) quedan a más de
   15 km y seguirán mostrando "Sin dato".
-- **Distancia estación–tramo.** El río registrado usa el tramo GEOGloWS más
-  cercano a la estación; si el tramo elegido es un afluente pequeño, la
-  comparación no es válida. Conviene revisar en el mapa cada río creado.
+- **Tramos elegidos por área.** El tramo de cada estación se eligió por área
+  de drenaje; conviene revisarlo en el mapa, sobre todo en confluencias.
 - **Términos de uso.** Confirmar con el Canal de Panamá si se pueden consultar
   los datos de forma automática.
