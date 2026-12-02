@@ -1,1 +1,152 @@
-[]
+[
+  {
+    "identificador": "ALA",
+    "nombre": "Alhajuela",
+    "carpeta": "Cuenca Gatun.Gatun Local",
+    "latitud": 9.2065,
+    "longitud": -79.620519,
+    "dataSet": "Discharge.Field Visits@ALA",
+    "urlExportacion": null,
+    "reachIds": []
+  },
+  {
+    "identificador": "BAT",
+    "nombre": "Batatilla",
+    "carpeta": "Cuenca Oeste",
+    "latitud": 8.917983,
+    "longitud": -80.500646,
+    "dataSet": "Discharge.Field Visits@BAT",
+    "urlExportacion": null,
+    "reachIds": []
+  },
+  {
+    "identificador": "BURA",
+    "nombre": "Boca de Uracillo",
+    "carpeta": "Cuenca Oeste",
+    "latitud": 8.977141,
+    "longitud": -80.174806,
+    "dataSet": "Discharge.Field Visits@BURA",
+    "urlExportacion": null,
+    "reachIds": []
+  },
+  {
+    "identificador": "CAN",
+    "nombre": "Los Cañones",
+    "carpeta": "Cuenca Gatun.Ciri Grande",
+    "latitud": 8.948889,
+    "longitud": -80.0625,
+    "dataSet": "Discharge.CAN_Q@CAN",
+    "urlExportacion": null,
+    "reachIds": []
+  },
+  {
+    "identificador": "CDL",
+    "nombre": "Candelaria",
+    "carpeta": "Cuenca Alhajuela.Pequeni",
+    "latitud": 9.384091,
+    "longitud": -79.522137,
+    "dataSet": "Discharge.CDL_Q@CDL",
+    "urlExportacion": null,
+    "reachIds": []
+  },
+  {
+    "identificador": "CHI",
+    "nombre": "Chico",
+    "carpeta": "Cuenca Alhajuela.Chagres",
+    "latitud": 9.2636,
+    "longitud": -79.5097,
+    "dataSet": "Discharge.CHI_Q@CHI",
+    "urlExportacion": null,
+    "reachIds": []
+  },
+  {
+    "identificador": "CHR",
+    "nombre": "El Chorro",
+    "carpeta": "Cuenca Gatun.Trinidad",
+    "latitud": 8.975556,
+    "longitud": -79.990278,
+    "dataSet": "Discharge.CHR_Q@CHR",
+    "urlExportacion": null,
+    "reachIds": []
+  },
+  {
+    "identificador": "CNT",
+    "nombre": "Ciento",
+    "carpeta": "Cuenca Gatun.Gatun",
+    "latitud": 9.305056,
+    "longitud": -79.746785,
+    "dataSet": "Discharge.CNT_Q@CNT",
+    "urlExportacion": null,
+    "reachIds": []
+  },
+  {
+    "identificador": "CQA",
+    "nombre": "Caño Quebrado Abajo",
+    "carpeta": "Cuenca Gatun.Gatun Sur",
+    "latitud": 9.006049,
+    "longitud": -79.825914,
+    "dataSet": "Discharge.CQA_Q@CQA",
+    "urlExportacion": null,
+    "reachIds": []
+  },
+  {
+    "identificador": "GRM",
+    "nombre": "Guarumal",
+    "carpeta": "Cuenca Alhajuela.Indio Este",
+    "latitud": 9.2044,
+    "longitud": -79.520388,
+    "dataSet": "Discharge.GRM_Q@GRM",
+    "urlExportacion": null,
+    "reachIds": []
+  },
+  {
+    "identificador": "GTC",
+    "nombre": "Gatuncillo",
+    "carpeta": null,
+    "latitud": 9.21916,
+    "longitud": -79.65968,
+    "dataSet": "Discharge.Field Visits@GTC",
+    "urlExportacion": null,
+    "reachIds": []
+  },
+  {
+    "identificador": "LMA",
+    "nombre": "Las Marías",
+    "carpeta": "Cuenca Oeste",
+    "latitud": 8.884647,
+    "longitud": -80.22114,
+    "dataSet": "Discharge.Field Visits@LMA",
+    "urlExportacion": null,
+    "reachIds": []
+  },
+  {
+    "identificador": "PEL",
+    "nombre": "Peluca",
+    "carpeta": "Cuenca Alhajuela.Boqueron",
+    "latitud": 9.38,
+    "longitud": -79.5611,
+    "dataSet": "Discharge.PEL_Q@PEL",
+    "urlExportacion": null,
+    "reachIds": []
+  },
+  {
+    "identificador": "THE",
+    "nombre": "Tres Hermanas",
+    "carpeta": "Cuenca Oeste",
+    "latitud": 9.001337037,
+    "longitud": -80.181155591,
+    "dataSet": "Discharge.Field Visits@THE",
+    "urlExportacion": null,
+    "reachIds": []
+  },
+  {
+    "identificador": "TIN",
+    "nombre": "Tinajones",
+    "carpeta": "Cuenca Gatun",
+    "latitud": 9.019791,
+    "longitud": -79.893893,
+    "dataSet": "Discharge.Field Visits@TIN",
+    "urlExportacion": null,
+    "reachIds": []
+  }
+]

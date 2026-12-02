@@ -29,7 +29,7 @@ class AquariusClienteTest {
     private static final String PLANTILLA =
             "/Export/DataSet?DataSet={dataset}&StartTime={inicio}&EndTime={fin}&ExportFormat=csv";
     private static final EstacionCaudal CHICO = new EstacionCaudal(
-            "CHI", "Río Chico", 9.10, -79.50, "Discharge.Telemetria@CHI", null, List.of());
+            "CHI", "Río Chico", null, 9.10, -79.50, "Discharge.Telemetria@CHI", null, List.of());
 
     private AquariusCliente cliente(RestClient.Builder builder, List<EstacionCaudal> estaciones) {
         return new AquariusCliente(builder.build(), new CatalogoEstacionesCaudal(estaciones, 15),
@@ -87,7 +87,7 @@ class AquariusClienteTest {
         MockRestServiceServer servidor = MockRestServiceServer.bindTo(builder).build();
         servidor.expect(requestTo(containsString("aquarius.test")))
                 .andRespond(withSuccess(csvReciente(5.0), MediaType.TEXT_PLAIN));
-        EstacionCaudal lejana = new EstacionCaudal("LEJ", "Lejana", 9.9, -79.0, "Discharge.X@LEJ", null,
+        EstacionCaudal lejana = new EstacionCaudal("LEJ", "Lejana", null, 9.9, -79.0, "Discharge.X@LEJ", null,
                 List.of(710039498L));
 
         CaudalObservadoDTO datos = cliente(builder, List.of(CHICO, lejana)).obtener(710039498L, 9.12, -79.52);
@@ -125,7 +125,7 @@ class AquariusClienteTest {
 
     @Test
     void usaLaUrlPropiaDeLaEstacionSiExiste() {
-        EstacionCaudal conUrl = new EstacionCaudal("CHI", "Chico", 9.1, -79.5, null,
+        EstacionCaudal conUrl = new EstacionCaudal("CHI", "Chico", null, 9.1, -79.5, null,
                 "https://otro.test/Export?d=1&desde={inicio}", List.of());
         AquariusCliente c = cliente(RestClient.builder(), List.of(conUrl));
 

@@ -59,17 +59,60 @@ Placeholders de la URL: `{dataset}`, `{inicio}` y `{fin}` (`yyyy-MM-dd`), `{dias
 
 Formato de cada entrada: ver `catalogo/estaciones-caudal.ejemplo.json`.
 
-## Pendiente de confirmar
+## Estaciones registradas (listado del portal, 2/12/2026)
 
-- **La URL de exportación.** El portal no publica una API; la guía de usuario
-  solo dice que la página *Export* genera un "Export URL". La plantilla por
-  defecto sigue el esquema habitual de AQUARIUS WebPortal pero no se ha probado
-  contra este portal (desde el entorno de desarrollo estaba bloqueado).
-- **El listado de estaciones.** Solo se confirmó la estación `CHI – Chico`
-  (17 data sets, con "Descarga" y "Nivel"). El catálogo se entrega vacío hasta
-  importar el listado real.
-- **Cobertura.** El portal cubre la cuenca del Canal (Gatún, Alhajuela/Madden,
-  Río Chico, Miraflores). Los cuatro ríos del catálogo actual (cerca de la UTP)
-  probablemente queden fuera del radio de 15 km, así que mostrarán "Sin dato".
+Se obtuvieron del propio portal (`POST /Data/Data_List`, parámetro *Discharge*).
+Las coordenadas y los identificadores son los del portal. Los conjuntos `<ID>_Q`
+son series cada 15 min que estaban al día; los demás solo tienen aforos
+(*Field Visits*), con pocos puntos.
+
+| Código | Estación | Subcuenca (carpeta del portal) | Lat | Lon | Data set |
+|---|---|---|---|---|---|
+| CHI | Chico | Alhajuela · Chagres | 9.2636 | -79.5097 | `Discharge.CHI_Q@CHI` |
+| CDL | Candelaria | Alhajuela · Pequeni | 9.384091 | -79.522137 | `Discharge.CDL_Q@CDL` |
+| PEL | Peluca | Alhajuela · Boqueron | 9.38 | -79.5611 | `Discharge.PEL_Q@PEL` |
+| GRM | Guarumal | Alhajuela · Indio Este | 9.2044 | -79.520388 | `Discharge.GRM_Q@GRM` |
+| CNT | Ciento | Gatún · Gatun | 9.305056 | -79.746785 | `Discharge.CNT_Q@CNT` |
+| CAN | Los Cañones | Gatún · Ciri Grande | 8.948889 | -80.0625 | `Discharge.CAN_Q@CAN` |
+| CHR | El Chorro | Gatún · Trinidad | 8.975556 | -79.990278 | `Discharge.CHR_Q@CHR` |
+| CQA | Caño Quebrado Abajo | Gatún · Gatun Sur | 9.006049 | -79.825914 | `Discharge.CQA_Q@CQA` |
+| ALA | Alhajuela | Gatún · Gatun Local | 9.2065 | -79.620519 | `Discharge.Field Visits@ALA` |
+| TIN | Tinajones | Cuenca Gatún | 9.019791 | -79.893893 | `Discharge.Field Visits@TIN` |
+| GTC | Gatuncillo | — | 9.21916 | -79.65968 | `Discharge.Field Visits@GTC` |
+| BURA | Boca de Uracillo | Cuenca Oeste | 8.977141 | -80.174806 | `Discharge.Field Visits@BURA` |
+| THE | Tres Hermanas | Cuenca Oeste | 9.001337 | -80.181156 | `Discharge.Field Visits@THE` |
+| LMA | Las Marías | Cuenca Oeste | 8.884647 | -80.22114 | `Discharge.Field Visits@LMA` |
+| BAT | Batatilla | Cuenca Oeste | 8.917983 | -80.500646 | `Discharge.Field Visits@BAT` |
+
+Al arrancar, `observado/RegistradorRiosEstaciones` crea un río de la app en el
+punto de cada estación (tramo GEOGloWS más cercano, igual que "Agregar río"), con
+nombre "Estación (Subcuenca)", por ejemplo "Chico (Chagres)". No duplica si ya
+hay un río a menos de 1 km. Se apaga con `CAUDAL_AQUARIUS_REGISTRAR_RIOS=false`.
+
+## Formato confirmado de la exportación
+
+`GET https://panama.aquaticinformatics.net/Export/DataSet?DataSet=Discharge.CHI_Q%40CHI&DateRange=Custom&StartTime=2026-11-30&EndTime=2026-12-03&ExportFormat=csv&Compressed=false&RoundData=False`
+responde 200 sin iniciar sesión:
+
+```
+#Bulk Export - Points as recorded,
+,CHI
+,Chico
+,Discharge.CHI_Q
+Timestamp (UTC-05:00),Value (ft^3/s)
+2026-12-02 00:00:00,2226.857648473289
+```
+
+- Los valores vienen en **ft³/s**; el lector los convierte a m³/s (× 0,0283168).
+- Con el idioma en español usa `;` y coma decimal; el cliente pide `Accept-Language: en-US`.
+
+## Pendiente
+
+- **Cobertura.** Las estaciones están en la cuenca del Canal y en la Cuenca
+  Oeste. Los cuatro ríos del catálogo original (cerca de la UTP) quedan a más de
+  15 km y seguirán mostrando "Sin dato".
+- **Distancia estación–tramo.** El río registrado usa el tramo GEOGloWS más
+  cercano a la estación; si el tramo elegido es un afluente pequeño, la
+  comparación no es válida. Conviene revisar en el mapa cada río creado.
 - **Términos de uso.** Confirmar con el Canal de Panamá si se pueden consultar
   los datos de forma automática.

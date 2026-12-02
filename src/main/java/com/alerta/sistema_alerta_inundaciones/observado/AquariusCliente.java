@@ -25,7 +25,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * Canal de Panamá ({@code panama.aquaticinformatics.net}) para obtener caudal medido.
  *
  * El portal no publica una API documentada: los datos se piden con la misma URL
- * de exportación CSV que genera su página "Export". La plantilla de esa URL es
+ * de exportación CSV que genera su página "Export" (formato verificado el
+ * 2/12/2026; no requiere sesión). La plantilla de esa URL es
  * configurable ({@code caudal.aquarius.url-exportacion}) y cada estación puede
  * traer su propia URL copiada del portal. Si el portal no responde, se devuelve
  * la última serie en caché con una advertencia o un resultado no disponible;
@@ -143,7 +144,10 @@ public class AquariusCliente implements ProveedorCaudalObservado {
     // Descarga y procesa la exportación CSV de una estación.
     private CaudalObservadoDTO consultar(EstacionCaudal estacion, Double distancia, Instant ahora) {
         URI uri = construirUri(estacion, ahora);
-        String csv = restClient.get().uri(uri).retrieve().body(String.class);
+        // Se pide en inglés para recibir siempre comas como separador y punto decimal.
+        String csv = restClient.get().uri(uri)
+                .header("Accept-Language", "en-US")
+                .retrieve().body(String.class);
         List<CaudalObservadoDTO.PuntoCaudal> serie = ExportacionAquariusParser.parsear(csv, zonaPorDefecto);
         if (serie.isEmpty()) {
             return CaudalObservadoDTO.noDisponible(estacion, distancia,

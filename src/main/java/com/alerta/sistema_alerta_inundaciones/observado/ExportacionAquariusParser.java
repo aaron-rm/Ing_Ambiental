@@ -21,6 +21,18 @@ import java.util.regex.Pattern;
  * primera columna con fecha y la primera numérica que le sigue. La zona horaria
  * se toma del encabezado (por ejemplo {@code Timestamp (UTC-05:00)}); si no
  * aparece, se asume la zona indicada.
+ *
+ * Formato real confirmado en el portal del Canal (2/12/2026):
+ * <pre>
+ * #Bulk Export - Points as recorded,
+ * ,CHI
+ * ,Chico
+ * ,Discharge.CHI_Q
+ * Timestamp (UTC-05:00),Value (ft^3/s)
+ * 2026-12-02 00:00:00,2226.857648473289
+ * </pre>
+ * Con el navegador en español usa {@code ;} como separador y coma decimal. La
+ * unidad del encabezado se convierte a m³/s (el portal exporta en ft³/s).
  */
 public final class ExportacionAquariusParser {
 
@@ -51,6 +63,7 @@ public final class ExportacionAquariusParser {
         }
         int columnaFecha = -1;
         int columnaValor = -1;
+        double factor = 1.0;
         ZoneOffset zona = zonaPorDefecto;
 
         for (String lineaCruda : csv.split("\\r?\\n")) {
@@ -62,7 +75,8 @@ public final class ExportacionAquariusParser {
                 zona = buscarOffset(linea, zona);
                 continue;
             }
-            String[] cols = dividir(linea);
+            boolean puntoYComa = linea.indexOf(';') >= 0;
+            String[] cols = dividir(linea, puntoYComa ? ';' : ',');
             int idxFecha = columnaFecha >= 0 ? columnaFecha : primeraColumnaConFecha(cols, zona);
 
             if (idxFecha < 0 || idxFecha >= cols.length || parsearFecha(cols[idxFecha], zona) == null) {
@@ -74,6 +88,7 @@ public final class ExportacionAquariusParser {
                 }
                 if (encontradas[1] >= 0) {
                     columnaValor = encontradas[1];
+                    factor = factorAMetrosCubicos(cols[encontradas[1]]);
                 }
                 continue;
             }
@@ -81,16 +96,16 @@ public final class ExportacionAquariusParser {
             Instant fecha = parsearFecha(cols[idxFecha], zona);
             Double valor = null;
             if (columnaValor >= 0 && columnaValor < cols.length) {
-                valor = numero(cols[columnaValor]);
+                valor = numero(cols[columnaValor], puntoYComa);
             } else {
                 for (int i = idxFecha + 1; i < cols.length && valor == null; i++) {
                     if (parsearFecha(cols[i], zona) == null) {
-                        valor = numero(cols[i]);
+                        valor = numero(cols[i], puntoYComa);
                     }
                 }
             }
             if (fecha != null && valor != null && valor >= 0 && !valor.isNaN() && !valor.isInfinite()) {
-                puntos.add(new CaudalObservadoDTO.PuntoCaudal(fecha, valor));
+                puntos.add(new CaudalObservadoDTO.PuntoCaudal(fecha, valor * factor));
             }
         }
         puntos.sort(Comparator.comparing(CaudalObservadoDTO.PuntoCaudal::fecha));
@@ -103,11 +118,12 @@ public final class ExportacionAquariusParser {
         int valor = -1;
         for (int i = 0; i < cols.length; i++) {
             String c = cols[i].toLowerCase(Locale.ROOT);
-            if (fecha < 0 && (c.contains("iso 8601") || c.contains("timestamp") || c.contains("fecha")
+            if (fecha < 0 && (c.contains("iso 8601") || c.contains("timestamp") || c.contains("sello de tiempo")
+                    || c.contains("fecha")
                     || c.contains("date") || c.contains("time"))) {
                 fecha = i;
             } else if (valor < 0 && (c.startsWith("value") || c.startsWith("valor") || c.contains("average")
-                    || c.contains("promedio") || c.contains("discharge") || c.contains("caudal"))) {
+                    || c.contains("promedio"))) {
                 valor = i;
             }
         }
@@ -166,8 +182,28 @@ public final class ExportacionAquariusParser {
         return null;
     }
 
-    private static Double numero(String texto) {
+    /**
+     * Factor para pasar la unidad indicada en el encabezado a m³/s.
+     *
+     * @param encabezado texto de la columna de valor, p. ej. {@code Value (ft^3/s)}
+     * @return factor multiplicador; 1 si la unidad es m³/s o no se reconoce
+     */
+    static double factorAMetrosCubicos(String encabezado) {
+        String c = encabezado.toLowerCase(Locale.ROOT).replace(" ", "");
+        if (c.contains("ft^3/s") || c.contains("ft³/s") || c.contains("ft3/s") || c.contains("(cfs)")) {
+            return 0.028316846592;
+        }
+        if (c.contains("(l/s)")) {
+            return 0.001;
+        }
+        return 1.0;
+    }
+
+    private static Double numero(String texto, boolean comaDecimal) {
         String t = texto.strip();
+        if (comaDecimal) {
+            t = t.replace(".", "").replace(',', '.');
+        }
         if (t.isEmpty()) {
             return null;
         }
@@ -178,15 +214,15 @@ public final class ExportacionAquariusParser {
         }
     }
 
-    // Separa por comas respetando comillas dobles simples.
-    private static String[] dividir(String linea) {
+    // Separa por el delimitador respetando comillas dobles simples.
+    private static String[] dividir(String linea, char delimitador) {
         List<String> partes = new ArrayList<>();
         StringBuilder actual = new StringBuilder();
         boolean comillas = false;
         for (char c : linea.toCharArray()) {
             if (c == '"') {
                 comillas = !comillas;
-            } else if (c == ',' && !comillas) {
+            } else if (c == delimitador && !comillas) {
                 partes.add(actual.toString());
                 actual.setLength(0);
             } else {

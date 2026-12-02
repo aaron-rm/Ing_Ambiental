@@ -11,6 +11,7 @@ import java.util.List;
  *
  * @param identificador  identificador de la ubicación en AQUARIUS ("Location Identifier")
  * @param nombre         nombre visible de la estación
+ * @param carpeta        cuenca y subcuenca según el portal, p. ej. {@code Cuenca Alhajuela.Chagres}
  * @param latitud        latitud en grados decimales
  * @param longitud       longitud en grados decimales
  * @param dataSet        identificador del conjunto de datos de caudal, p. ej. {@code Discharge.Telemetria@123}
@@ -21,6 +22,7 @@ import java.util.List;
 public record EstacionCaudal(
         String identificador,
         String nombre,
+        String carpeta,
         Double latitud,
         Double longitud,
         String dataSet,
@@ -35,5 +37,18 @@ public record EstacionCaudal(
      */
     public boolean tieneCoordenadas() {
         return latitud != null && longitud != null;
+    }
+
+    /**
+     * Subcuenca o cuenca de la estación (último tramo de la carpeta del portal).
+     *
+     * @return nombre de la subcuenca, o {@code null} si no se conoce
+     */
+    public String subcuenca() {
+        if (carpeta == null || carpeta.isBlank()) {
+            return null;
+        }
+        String[] partes = carpeta.split("\\.");
+        return partes[partes.length - 1].strip();
     }
 }

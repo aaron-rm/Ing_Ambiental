@@ -53,4 +53,32 @@ class ExportacionAquariusParserTest {
         assertTrue(ExportacionAquariusParser.parsear("", ZoneOffset.UTC).isEmpty());
         assertTrue(ExportacionAquariusParser.parsear(null, ZoneOffset.UTC).isEmpty());
     }
+
+    @Test
+    void leeElFormatoRealDelPortalEnInglesYConvierteAMetrosCubicos() {
+        String csv = "#Bulk Export - Points as recorded,\n,CHI\n,Chico\n,Discharge.CHI_Q\n"
+                + "Timestamp (UTC-05:00),Value (ft^3/s)\n"
+                + "2026-12-02 00:00:00,2226.857648473289\n"
+                + "2026-12-02 00:15:00,1000\n";
+
+        List<CaudalObservadoDTO.PuntoCaudal> serie = ExportacionAquariusParser.parsear(csv, ZoneOffset.UTC);
+
+        assertEquals(2, serie.size());
+        assertEquals(Instant.parse("2026-12-02T05:00:00Z"), serie.get(0).fecha());
+        assertEquals(63.06, serie.get(0).caudal(), 0.01);
+        assertEquals(28.32, serie.get(1).caudal(), 0.01);
+    }
+
+    @Test
+    void leeElFormatoRealDelPortalEnEspanol() {
+        String csv = "#Masivo Exportar - Puntos tal como se registraron;\n;CHI\n;Chico\n;Discharge.CHI_Q\n"
+                + "Sello de tiempo (UTC-05:00);Valor (ft^3/s)\n"
+                + "2026-11-30 00:00:00;604,1536318295833\n";
+
+        List<CaudalObservadoDTO.PuntoCaudal> serie = ExportacionAquariusParser.parsear(csv, ZoneOffset.UTC);
+
+        assertEquals(1, serie.size());
+        assertEquals(Instant.parse("2026-11-30T05:00:00Z"), serie.get(0).fecha());
+        assertEquals(17.11, serie.get(0).caudal(), 0.01);
+    }
 }
