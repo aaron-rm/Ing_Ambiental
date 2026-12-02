@@ -136,9 +136,16 @@ else
     log_aviso "No se encontró .env.demo; se utilizarán las variables del entorno actual."
 fi
 
-# Ajustar ruta relativa de Firebase al directorio raíz
-if [[ -n "${FIREBASE_CREDENTIALS_PATH:-}" && "${FIREBASE_CREDENTIALS_PATH}" != /* ]]; then
+# Ajustar ruta relativa de Firebase al directorio raíz. Las rutas absolutas
+# de Unix (/...) y de Windows (C:\... o C:/...) se dejan tal cual.
+if [[ -n "${FIREBASE_CREDENTIALS_PATH:-}" && "${FIREBASE_CREDENTIALS_PATH}" != /* \
+      && ! "${FIREBASE_CREDENTIALS_PATH}" =~ ^[A-Za-z]:[\\/] ]]; then
     FIREBASE_CREDENTIALS_PATH="$raiz/$FIREBASE_CREDENTIALS_PATH"
+    export FIREBASE_CREDENTIALS_PATH
+fi
+# En Git Bash, Java no entiende rutas tipo /c/Users/...; convertirlas a C:\...
+if [[ -n "${FIREBASE_CREDENTIALS_PATH:-}" ]] && command -v cygpath >/dev/null 2>&1; then
+    FIREBASE_CREDENTIALS_PATH="$(cygpath -w "$FIREBASE_CREDENTIALS_PATH")"
     export FIREBASE_CREDENTIALS_PATH
 fi
 
