@@ -9,6 +9,7 @@ import { Link, NavLink, Navigate, Outlet, Route, Routes } from 'react-router-dom
 import { useAuth } from './auth.jsx'
 import Login from './pages/Login.jsx'
 import Mapa from './pages/Mapa.jsx'
+import MisMuestras from './pages/MisMuestras.jsx'
 import MisRios from './pages/MisRios.jsx'
 import Usuarios from './pages/Usuarios.jsx'
 
@@ -21,6 +22,8 @@ function Marco() {
         <nav className="cab__nav" aria-label="Principal">
           <NavLink to="/" end>Mapa</NavLink>
           <NavLink to="/mis-rios">Mis ríos</NavLink>
+          {usuario?.rol === 'INVESTIGADOR' && <NavLink to="/muestras">Mis muestras</NavLink>}
+          {usuario?.rol === 'ADMIN' && <NavLink to="/muestras">Muestras</NavLink>}
           {usuario?.rol === 'ADMIN' && <NavLink to="/usuarios">Usuarios</NavLink>}
         </nav>
         {token ? (
@@ -60,6 +63,14 @@ export default function App() {
           element={
             <Protegida>
               <MisRios />
+            </Protegida>
+          }
+        />
+        <Route
+          path="muestras"
+          element={
+            <Protegida>
+              <MisMuestras />
             </Protegida>
           }
         />

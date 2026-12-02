@@ -1,5 +1,6 @@
 package com.alerta.sistema_alerta_inundaciones.rio;
 
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
@@ -17,6 +18,23 @@ public interface MuestraRepository extends JpaRepository<Muestra, Long> {
      * @return lista de las muestras más recientes del río
      */
     List<Muestra> findTop500ByRioIdOrderByFechaDescIdDesc(Long rioId);
+
+    /**
+     * Obtiene hasta 1000 muestras de todos los ríos, de la más reciente a la más antigua.
+     *
+     * @return lista de muestras
+     */
+    @EntityGraph(attributePaths = "rio")
+    List<Muestra> findTop1000ByOrderByFechaDescIdDesc();
+
+    /**
+     * Obtiene hasta 1000 muestras registradas por un responsable, de la más reciente a la más antigua.
+     *
+     * @param responsable identificador del usuario que registró las muestras
+     * @return lista de muestras del responsable
+     */
+    @EntityGraph(attributePaths = "rio")
+    List<Muestra> findTop1000ByResponsableOrderByFechaDescIdDesc(String responsable);
 
     /**
      * Busca una muestra por su ID verificando que pertenezca al río indicado.

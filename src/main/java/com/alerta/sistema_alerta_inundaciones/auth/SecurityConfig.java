@@ -78,6 +78,7 @@ public class SecurityConfig {
                                 "/manifest.json", "/firebase-messaging-sw.js", "/icons/**").permitAll()
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/rios/muestras").hasAnyRole("ADMIN", "INVESTIGADOR")
                         .requestMatchers(HttpMethod.GET, "/api/rios/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/rios/*/muestras", "/api/rios/*/muestras/csv")
                                 .hasAnyRole("ADMIN", "INVESTIGADOR")

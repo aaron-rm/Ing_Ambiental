@@ -136,4 +136,29 @@ class MuestraServiceTest {
         assertEquals(404, error.getStatusCode().value());
         verify(muestraRepository, never()).delete(any());
     }
+
+    @Test
+    void investigadorSoloVeSusMuestras() {
+        when(muestraRepository.findTop1000ByResponsableOrderByFechaDescIdDesc("lab"))
+                .thenReturn(List.of(new Muestra(rio, Instant.EPOCH, "pH", 7.0, "u", null, "lab")));
+
+        List<MuestraListadoDTO> lista = service.listarVisiblesPara(investigador);
+
+        assertEquals(1, lista.size());
+        assertEquals("Río Abajo", lista.get(0).rioNombre());
+        verify(muestraRepository, never()).findTop1000ByOrderByFechaDescIdDesc();
+    }
+
+    @Test
+    void adminVeTodasLasMuestras() {
+        Usuario admin = new Usuario("admin", "hash", Rol.ADMIN);
+        when(muestraRepository.findTop1000ByOrderByFechaDescIdDesc()).thenReturn(List.of(
+                new Muestra(rio, Instant.EPOCH, "pH", 7.0, "u", null, "lab"),
+                new Muestra(rio, Instant.EPOCH, "Caudal", 3.0, "m3/s", null, "otro@utp.ac.pa")));
+
+        List<MuestraListadoDTO> lista = service.listarVisiblesPara(admin);
+
+        assertEquals(2, lista.size());
+        assertEquals("otro", lista.get(1).responsable());
+    }
 }

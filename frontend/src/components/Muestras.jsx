@@ -317,7 +317,7 @@ export default function Muestras({ rioId }) {
                         disabled={guardandoEdicion}
                       />
                     </td>
-                    <td className="acciones-muestra">
+                    <td><div className="acciones-muestra">
                       <button type="button" className="btn btn--chico" onClick={() => guardarEdicion(m.id)} disabled={guardandoEdicion}>
                         {guardandoEdicion ? 'Guardando…' : 'Guardar'}
                       </button>
@@ -325,7 +325,7 @@ export default function Muestras({ rioId }) {
                         Cancelar
                       </button>
                       {errorEdicion && <p className="error" role="alert">{errorEdicion}</p>}
-                    </td>
+                    </div></td>
                   </tr>
                 ) : (
                   <tr key={m.id}>
@@ -335,14 +335,14 @@ export default function Muestras({ rioId }) {
                     <td>{m.responsable || '—'}</td>
                     <td>{m.nota || '—'}</td>
                     {puedeEditar && (
-                      <td className="acciones-muestra">
+                      <td><div className="acciones-muestra">
                         <button type="button" className="btn btn--chico btn--sec" onClick={() => empezarEdicion(m)} disabled={borrandoId === m.id}>
                           Editar
                         </button>
                         <button type="button" className="btn btn--chico btn--peligro" onClick={() => eliminarMuestra(m)} disabled={borrandoId === m.id}>
                           {borrandoId === m.id ? 'Eliminando…' : 'Eliminar'}
                         </button>
-                      </td>
+                      </div></td>
                     )}
                   </tr>
                 )

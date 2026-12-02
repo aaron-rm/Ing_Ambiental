@@ -164,6 +164,9 @@ a { color: var(--ink); }
 /* Mis ríos */
 .pagina { max-width: 720px; margin: 0 auto; padding: 20px 16px 40px; }
 .pagina h1 { margin: 0 0 12px; }
+.pagina--ancha { max-width: 1000px; }
+.filtros-muestras { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 8px; font-size: 14px; }
+.filtros-muestras select { height: 34px; padding: 0 8px; border: 1px solid #9fb2ad; border-radius: 6px; background: #fff; font-size: 13px; }
 .tarjetas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
 .tarjeta { background: #fff; border: 1px solid var(--linea); border-radius: 14px; padding: 16px; }
 .tarjeta__cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
