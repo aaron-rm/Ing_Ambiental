@@ -2,6 +2,8 @@ package com.alerta.sistema_alerta_inundaciones.usuario;
 
 import com.alerta.sistema_alerta_inundaciones.auth.UsuarioDTO;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -52,6 +54,35 @@ public class AdminUsuarioController {
     public ResponseEntity<UsuarioDTO> cambiarRol(@PathVariable Long id,
                                                  @RequestBody(required = false) CambiarRolRequest solicitud) {
         return ResponseEntity.ok(adminUsuarioService.cambiarRol(id, solicitud));
+    }
+
+    /**
+     * Edita identificador, contraseña y/o rol de un usuario.
+     * Endpoint: {@code PUT /api/admin/usuarios/{id}}. Acceso: ADMIN.
+     *
+     * @param id        identificador del usuario a editar
+     * @param solicitud nuevos valores (los vacíos no se cambian)
+     * @param actual    administrador autenticado
+     * @return usuario actualizado
+     */
+    @PutMapping("/{id}")
+    public ResponseEntity<UsuarioDTO> editar(@PathVariable Long id,
+                                             @RequestBody(required = false) EditarUsuarioRequest solicitud,
+                                             @AuthenticationPrincipal Usuario actual) {
+        return ResponseEntity.ok(adminUsuarioService.editar(id, solicitud, actual));
+    }
+
+    /**
+     * Elimina un usuario no administrador.
+     * Endpoint: {@code DELETE /api/admin/usuarios/{id}}. Acceso: ADMIN.
+     *
+     * @param id identificador del usuario a eliminar
+     * @return respuesta 204 sin contenido
+     */
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> eliminar(@PathVariable Long id) {
+        adminUsuarioService.eliminar(id);
+        return ResponseEntity.noContent().build();
     }
 
     /**

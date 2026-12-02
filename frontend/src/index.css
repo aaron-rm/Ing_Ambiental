@@ -198,6 +198,9 @@ a { color: var(--ink); }
 .subir-csv-wrap input[type="file"] { font-size: 13px; max-width: 100%; }
 
 .select-rol { height: 38px; padding: 0 8px; border: 1px solid #9fb2ad; border-radius: 8px; background: #fff; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; }
+.acciones-usuario { display: inline-flex; gap: 8px; flex-wrap: wrap; margin-right: 8px; }
+.form-editar-usuario { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.form-editar-usuario input { height: 38px; padding: 0 8px; border: 1px solid #9fb2ad; border-radius: 8px; font-size: 14px; min-width: 0; flex: 1 1 140px; }
 
 @media (max-width: 899px) {
   .panel--agregar { max-height: 45%; }
