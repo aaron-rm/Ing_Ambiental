@@ -6,10 +6,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -67,6 +69,47 @@ public class MuestraController {
         }
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(muestraService.crearMuestra(rioId, solicitud, usuario));
+    }
+
+    /**
+     * Edita una muestra existente. La fecha no se puede cambiar: si viene en el cuerpo se ignora.
+     * Endpoint: {@code PUT /api/rios/{rioId}/muestras/{muestraId}}. Acceso: ADMIN/INVESTIGADOR.
+     *
+     * @param rioId     identificador del río
+     * @param muestraId identificador de la muestra
+     * @param solicitud nuevos datos (parametro, valor, unidad, nota)
+     * @param usuario   usuario autenticado
+     * @return la muestra actualizada o 401 si no hay usuario autenticado
+     */
+    @PutMapping("/{rioId}/muestras/{muestraId}")
+    public ResponseEntity<MuestraDTO> editarMuestra(@PathVariable Long rioId,
+                                                    @PathVariable Long muestraId,
+                                                    @RequestBody(required = false) CrearMuestraRequest solicitud,
+                                                    @AuthenticationPrincipal Usuario usuario) {
+        if (usuario == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        return ResponseEntity.ok(muestraService.editarMuestra(rioId, muestraId, solicitud));
+    }
+
+    /**
+     * Elimina una muestra de un río.
+     * Endpoint: {@code DELETE /api/rios/{rioId}/muestras/{muestraId}}. Acceso: ADMIN/INVESTIGADOR.
+     *
+     * @param rioId     identificador del río
+     * @param muestraId identificador de la muestra
+     * @param usuario   usuario autenticado
+     * @return 204 si se eliminó o 401 si no hay usuario autenticado
+     */
+    @DeleteMapping("/{rioId}/muestras/{muestraId}")
+    public ResponseEntity<Void> eliminarMuestra(@PathVariable Long rioId,
+                                                @PathVariable Long muestraId,
+                                                @AuthenticationPrincipal Usuario usuario) {
+        if (usuario == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        muestraService.eliminarMuestra(rioId, muestraId);
+        return ResponseEntity.noContent().build();
     }
 
     /**

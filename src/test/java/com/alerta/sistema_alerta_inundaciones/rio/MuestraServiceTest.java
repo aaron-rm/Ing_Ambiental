@@ -76,4 +76,64 @@ class MuestraServiceTest {
     void desdeOcultaDominioSiResponsableEsCorreo() {
         assertEquals("lab", MuestraDTO.desde(new Muestra(rio, Instant.EPOCH, "pH", 7.0, "u", null, "lab@utp.ac.pa")).responsable());
     }
+
+    @Test
+    void editarMuestraCambiaCamposPeroConservaLaFecha() {
+        Instant fechaOriginal = Instant.parse("2020-01-10T12:00:00Z");
+        Muestra muestra = new Muestra(rio, fechaOriginal, "pH", 7.0, "u", null, "lab");
+        when(muestraRepository.findByIdAndRioId(5L, 1L)).thenReturn(Optional.of(muestra));
+        when(muestraRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        MuestraDTO dto = service.editarMuestra(1L, 5L,
+                new CrearMuestraRequest("2030-12-31T00:00:00Z", "Turbidez", 15.5, "NTU", "corregida"));
+
+        assertEquals("Turbidez", dto.parametro());
+        assertEquals(15.5, dto.valor());
+        assertEquals("NTU", dto.unidad());
+        assertEquals("corregida", dto.nota());
+        assertEquals(fechaOriginal.toString(), dto.fecha());
+    }
+
+    @Test
+    void editarMuestraDeOtroRioDevuelve404() {
+        when(muestraRepository.findByIdAndRioId(5L, 2L)).thenReturn(Optional.empty());
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> service.editarMuestra(2L, 5L, new CrearMuestraRequest(null, "pH", 7.0, null, null)));
+
+        assertEquals(404, error.getStatusCode().value());
+    }
+
+    @Test
+    void editarMuestraSinValorDevuelve400() {
+        when(muestraRepository.findByIdAndRioId(5L, 1L))
+                .thenReturn(Optional.of(new Muestra(rio, Instant.EPOCH, "pH", 7.0, "u", null, "lab")));
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> service.editarMuestra(1L, 5L, new CrearMuestraRequest(null, "pH", null, null, null)));
+
+        assertEquals(400, error.getStatusCode().value());
+        verify(muestraRepository, never()).save(any());
+    }
+
+    @Test
+    void eliminarMuestraBorraLaDelRio() {
+        Muestra muestra = new Muestra(rio, Instant.EPOCH, "pH", 7.0, "u", null, "lab");
+        when(muestraRepository.findByIdAndRioId(5L, 1L)).thenReturn(Optional.of(muestra));
+
+        service.eliminarMuestra(1L, 5L);
+
+        verify(muestraRepository).delete(muestra);
+    }
+
+    @Test
+    void eliminarMuestraInexistenteDevuelve404() {
+        when(muestraRepository.findByIdAndRioId(9L, 1L)).thenReturn(Optional.empty());
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> service.eliminarMuestra(1L, 9L));
+
+        assertEquals(404, error.getStatusCode().value());
+        verify(muestraRepository, never()).delete(any());
+    }
 }
