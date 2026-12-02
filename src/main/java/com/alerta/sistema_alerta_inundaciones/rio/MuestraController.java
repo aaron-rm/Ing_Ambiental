@@ -40,6 +40,21 @@ public class MuestraController {
     }
 
     /**
+     * Lista muestras de todos los ríos: el ADMIN ve todas y el INVESTIGADOR solo las suyas.
+     * Endpoint: {@code GET /api/rios/muestras}. Acceso: ADMIN/INVESTIGADOR.
+     *
+     * @param usuario usuario autenticado
+     * @return lista de muestras con su río, o 401 si no hay usuario autenticado
+     */
+    @GetMapping("/muestras")
+    public ResponseEntity<List<MuestraListadoDTO>> listarMisMuestras(@AuthenticationPrincipal Usuario usuario) {
+        if (usuario == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        return ResponseEntity.ok(muestraService.listarVisiblesPara(usuario));
+    }
+
+    /**
      * Lista las muestras más recientes registradas para un río.
      * Endpoint: {@code GET /api/rios/{rioId}/muestras}. Acceso: público.
      *

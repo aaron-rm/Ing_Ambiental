@@ -1,5 +1,6 @@
 package com.alerta.sistema_alerta_inundaciones.rio;
 
+import com.alerta.sistema_alerta_inundaciones.usuario.Rol;
 import com.alerta.sistema_alerta_inundaciones.usuario.Usuario;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -46,6 +47,20 @@ public class MuestraService {
         return muestraRepository.findTop500ByRioIdOrderByFechaDescIdDesc(rioId).stream()
                 .map(MuestraDTO::desde)
                 .toList();
+    }
+
+    /**
+     * Lista muestras de todos los ríos. El ADMIN ve todas; el resto, solo las que registró.
+     *
+     * @param usuario usuario autenticado
+     * @return hasta 1000 muestras, de la más reciente a la más antigua
+     */
+    @Transactional(readOnly = true)
+    public List<MuestraListadoDTO> listarVisiblesPara(Usuario usuario) {
+        List<Muestra> muestras = usuario.getRol() == Rol.ADMIN
+                ? muestraRepository.findTop1000ByOrderByFechaDescIdDesc()
+                : muestraRepository.findTop1000ByResponsableOrderByFechaDescIdDesc(usuario.getIdentificador());
+        return muestras.stream().map(MuestraListadoDTO::desde).toList();
     }
 
     /**
