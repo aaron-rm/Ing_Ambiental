@@ -2,6 +2,7 @@ package com.alerta.sistema_alerta_inundaciones.usuario;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
@@ -70,4 +71,13 @@ public interface UsuarioRioRepository extends JpaRepository<UsuarioRio, Long> {
      * @param rioId identificador del río
      */
     void deleteByRioId(Long rioId);
+
+    /**
+     * Elimina todos los ríos seguidos por un usuario.
+     *
+     * @param usuarioId identificador del usuario
+     */
+    @Modifying
+    @Query("delete from UsuarioRio ur where ur.usuario.id = :usuarioId")
+    void deleteByUsuarioId(@Param("usuarioId") Long usuarioId);
 }

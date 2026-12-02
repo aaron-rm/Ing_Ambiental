@@ -106,8 +106,14 @@ public class AuthService {
         return new AuthResponse(jwtService.generarToken(usuario), UsuarioDTO.desde(usuario));
     }
 
-    // Normaliza el identificador a minúsculas y verifica que cumpla el formato de correo o usuario.
-    private String normalizarYValidar(String identificador) {
+    /**
+     * Normaliza el identificador a minúsculas y verifica que cumpla el formato de correo o usuario.
+     *
+     * @param identificador correo o nombre de usuario sin normalizar
+     * @return identificador normalizado
+     * @throws IllegalArgumentException si está vacío o no tiene un formato válido
+     */
+    public static String normalizarYValidar(String identificador) {
         String limpio = Usuario.normalizar(identificador);
         if (limpio == null || limpio.isBlank()) {
             throw new IllegalArgumentException("El identificador es obligatorio.");
