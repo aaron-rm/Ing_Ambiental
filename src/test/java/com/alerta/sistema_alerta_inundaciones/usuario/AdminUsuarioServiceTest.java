@@ -60,11 +60,11 @@ class AdminUsuarioServiceTest {
     void cambiarRolRechazaRolDestinoInvalido() {
         ResponseStatusException errorFoo = assertThrows(ResponseStatusException.class,
                 () -> service.cambiarRol(2L, new CambiarRolRequest("FOO")));
-        ResponseStatusException errorAdmin = assertThrows(ResponseStatusException.class,
-                () -> service.cambiarRol(2L, new CambiarRolRequest("ADMIN")));
+        ResponseStatusException errorVacio = assertThrows(ResponseStatusException.class,
+                () -> service.cambiarRol(2L, new CambiarRolRequest(" ")));
 
         assertEquals(400, errorFoo.getStatusCode().value());
-        assertEquals(400, errorAdmin.getStatusCode().value());
+        assertEquals(400, errorVacio.getStatusCode().value());
         verify(usuarioRepository, never()).save(any());
     }
 
@@ -163,5 +163,16 @@ class AdminUsuarioServiceTest {
 
         assertEquals("ADMIN", dto.rol());
         assertEquals("nuevoHash", admin.getPasswordHash());
+    }
+
+    @Test
+    void cambiarRolPromueveAAdmin() {
+        Usuario usuario = conId(new Usuario("pepe", "hash", Rol.USER), 5L);
+        when(usuarioRepository.findById(5L)).thenReturn(Optional.of(usuario));
+        when(usuarioRepository.save(usuario)).thenReturn(usuario);
+
+        UsuarioDTO dto = service.cambiarRol(5L, new CambiarRolRequest("admin"));
+
+        assertEquals("ADMIN", dto.rol());
     }
 }
