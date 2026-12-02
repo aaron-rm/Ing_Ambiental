@@ -231,3 +231,15 @@ a { color: var(--ink); }
   .buscador { right: 136px; }
   .btn-agregar-rio { font-size: 13px; padding: 0 10px; }
 }
+
+/* Comparación de caudal simulado (GEOGLOWS) y medido (AQUARIUS) */
+.comparacion { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--linea); border-radius: 12px; padding: 12px; }
+.comparacion h3 { margin: 0; font-size: 14px; color: var(--sec); }
+.comparacion__cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.comparacion__col { border-left: 4px solid; padding-left: 10px; min-width: 0; }
+.comparacion__col--sim { border-color: #7A5BB5; }
+.comparacion__col--obs { border-color: #1F7A5C; }
+.comparacion__col .k { overflow-wrap: anywhere; }
+.comparacion__leyenda { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.comparacion__marca { display: inline-block; width: 18px; height: 0; border-top: 2px solid #1F7A5C; }
+.comparacion__marca--sim { border-top: 2px dashed #7A5BB5; }

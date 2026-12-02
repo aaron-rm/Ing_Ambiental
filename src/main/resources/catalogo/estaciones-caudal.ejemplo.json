@@ -1,0 +1,11 @@
+[
+  {
+    "identificador": "CODIGO_ESTACION",
+    "nombre": "Río Ejemplo en Estación Ejemplo",
+    "latitud": 9.2000,
+    "longitud": -79.6000,
+    "dataSet": "Discharge.ETIQUETA@CODIGO_ESTACION",
+    "urlExportacion": null,
+    "reachIds": []
+  }
+]

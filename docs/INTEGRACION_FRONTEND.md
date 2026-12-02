@@ -112,6 +112,7 @@ Base: `/api`. Todos devuelven JSON salvo algunos errores en texto plano.
 |---|---|---|---|
 | GET | `/api/rios` | pública | Catálogo de ríos (`rioId`, `nombre`, `reachId`, coordenadas, `tieneGeometria`) |
 | GET | `/api/rios/mapa` | pública | `FeatureCollection` GeoJSON con la geometría de cada río |
+| GET | `/api/rios/{rioId}/caudal-observado` | pública | Caudal **medido** en la estación AQUARIUS más cercana (ver `docs/CAUDAL_OBSERVADO.md`) |
 | POST | `/api/admin/rios` | JWT + `ADMIN` | Mantenimiento del catálogo (no se usa en esta entrega) |
 | PUT | `/api/admin/rios/{rioId}` | JWT + `ADMIN` | Mantenimiento del catálogo (no se usa en esta entrega) |
 
@@ -273,6 +274,26 @@ llamada adicional a `GET /api/usuarios/me/rios`. Sin token, `siguiendo` es
 reutiliza la última respuesta cacheada aunque haya expirado y lo registra en el
 log. El frontend no necesita hacer nada: sigue recibiendo el mismo contrato, y
 `fechaEvaluacion` / `fechaEmisionCaudal` le permiten mostrar la antigüedad.
+
+### `GET /api/rios/{rioId}/caudal-observado` → `CaudalObservadoDTO`
+
+Caudal real medido por la División de Hidrometeorología del Canal de Panamá,
+para mostrarlo junto al simulado de GEOGloWS (`caudalActualOInicial`). Siempre
+responde 200; si no hay datos, `disponible=false` y `advertencia` explica por qué.
+
+```json
+{
+  "disponible": true,
+  "fuente": "Canal de Panamá – Hidrometeorología (AQUARIUS)",
+  "estacionId": "CHI", "estacionNombre": "Chico",
+  "estacionLatitud": 9.1, "estacionLongitud": -79.5, "distanciaKm": 3.2,
+  "caudalActual": 12.4, "fechaUltimoDato": "2026-12-02T18:00:00Z",
+  "caudalMaximo": 30.1, "caudalMinimo": 8.7,
+  "serie": [{ "fecha": "2026-12-02T17:00:00Z", "caudal": 12.1 }],
+  "fechaConsulta": "2026-12-02T18:05:00Z",
+  "advertencia": null
+}
+```
 
 ### `POST /api/alertas/simular?reachId=...` → `ResultadoSimulacionDTO`
 
