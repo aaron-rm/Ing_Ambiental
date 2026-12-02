@@ -118,6 +118,13 @@ export default function Mapa() {
         const inicial = Number(new URLSearchParams(window.location.search).get('rio')) || null
         const f = mapa.features?.find((x) => x.properties.rioId === inicial)
         const b = L.geoJSON(f ?? mapa).getBounds()
+        // Sin río inicial se encuadran todos los ríos, también los que aún no tienen trazo
+        // (por ejemplo, los de las estaciones del Canal recién registrados).
+        if (!f) {
+          for (const r of listaRios) {
+            if (r.latitud != null && r.longitud != null) b.extend([r.latitud, r.longitud])
+          }
+        }
         if (b.isValid()) setDestino({ bounds: b })
         // No se consulta GEOGloWS para todos: solo los seguidos y el río que se seleccione.
       })

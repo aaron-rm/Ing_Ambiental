@@ -38,6 +38,8 @@ public class AlertaRioDTO {
     private String fuenteUmbrales;
     private String nivelRiesgoCaudal;
     private String nivelRiesgoLluvia;
+    private String nivelRiesgoMedido;
+    private Double caudalMedido;
     private Double lluvia24hMm;
     private Double lluvia72hMm;
     private Double maxLluviaHorariaMm;
@@ -741,5 +743,41 @@ public class AlertaRioDTO {
      */
     public void setPronosticoLluvia(List<PuntoLluviaDTO> pronosticoLluvia) {
         this.pronosticoLluvia = pronosticoLluvia;
+    }
+
+    /**
+     * Nivel de riesgo por el caudal medido en la estación del Canal.
+     *
+     * @return NORMAL, VIGILANCIA, ALERTA o EMERGENCIA; {@code null} si no aplica
+     */
+    public String getNivelRiesgoMedido() {
+        return nivelRiesgoMedido;
+    }
+
+    /**
+     * Establece el nivel de riesgo por caudal medido.
+     *
+     * @param nivelRiesgoMedido nivel de riesgo por caudal medido
+     */
+    public void setNivelRiesgoMedido(String nivelRiesgoMedido) {
+        this.nivelRiesgoMedido = nivelRiesgoMedido;
+    }
+
+    /**
+     * Último caudal medido usado en la evaluación.
+     *
+     * @return caudal en m³/s, o {@code null} si no hay medición reciente
+     */
+    public Double getCaudalMedido() {
+        return caudalMedido;
+    }
+
+    /**
+     * Establece el último caudal medido usado en la evaluación.
+     *
+     * @param caudalMedido caudal en m³/s
+     */
+    public void setCaudalMedido(Double caudalMedido) {
+        this.caudalMedido = caudalMedido;
     }
 }

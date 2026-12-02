@@ -1,0 +1,12 @@
+[
+  {
+    "identificador": "CODIGO_ESTACION",
+    "nombre": "Nombre de la estación",
+    "carpeta": "Cuenca Alhajuela.Chagres",
+    "latitud": 9.2000,
+    "longitud": -79.6000,
+    "dataSet": "Discharge.ETIQUETA@CODIGO_ESTACION",
+    "urlExportacion": null,
+    "reachIds": []
+  }
+]

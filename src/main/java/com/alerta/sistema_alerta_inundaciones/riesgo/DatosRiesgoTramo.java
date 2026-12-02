@@ -40,8 +40,37 @@ public record DatosRiesgoTramo(
         String fuenteUmbrales,
         List<PuntoCaudal> pronostico,
         DatosPrecipitacion precipitacion,
-        List<String> advertencias
+        List<String> advertencias,
+        CaudalMedido medido
 ) {
+
+    /**
+     * Constructor sin caudal medido, para tramos sin estación del Canal.
+     */
+    public DatosRiesgoTramo(long reachId, String nombreRio, Double latitud, Double longitud,
+                            double caudalActual, double caudalMaximo,
+                            double umbralVigilancia, double umbralAlerta, double umbralEmergencia,
+                            Instant fechaEmisionCaudal, String fuenteCaudal, String fuenteUmbrales,
+                            List<PuntoCaudal> pronostico, DatosPrecipitacion precipitacion,
+                            List<String> advertencias) {
+        this(reachId, nombreRio, latitud, longitud, caudalActual, caudalMaximo,
+                umbralVigilancia, umbralAlerta, umbralEmergencia, fechaEmisionCaudal, fuenteCaudal,
+                fuenteUmbrales, pronostico, precipitacion, advertencias, null);
+    }
+
+    /**
+     * Último caudal medido en la estación del Canal asociada al tramo y los
+     * caudales de riesgo calculados con sus máximos anuales (Gumbel).
+     *
+     * @param caudal   último caudal medido, en m³/s
+     * @param fecha    hora de esa medición
+     * @param estacion nombre y código de la estación
+     * @param q2       caudal de 2 años medido (vigilancia), en m³/s
+     * @param q5       caudal de 5 años medido (alerta), en m³/s
+     * @param q25      caudal de 25 años medido (emergencia), en m³/s
+     */
+    public record CaudalMedido(double caudal, Instant fecha, String estacion, double q2, double q5, double q25) {
+    }
 
     /**
      * Valor de caudal pronosticado en un instante.

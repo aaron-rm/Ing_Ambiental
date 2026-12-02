@@ -57,6 +57,28 @@ public record EvaluacionRiesgo(
         String fuenteUmbrales,
         List<String> factores,
         List<String> advertencias,
-        String mensaje
+        String mensaje,
+        LectorDatosIngresados.NivelAlerta nivelMedido,
+        Double caudalMedido
 ) {
+
+    /**
+     * Constructor sin caudal medido, para tramos sin estación del Canal.
+     */
+    public EvaluacionRiesgo(long reachId, String nombreRio,
+                            LectorDatosIngresados.NivelAlerta nivel,
+                            LectorDatosIngresados.NivelAlerta nivelCaudal,
+                            LectorDatosIngresados.NivelAlerta nivelLluvia,
+                            boolean confiable, EstadoDatos estadoDatos,
+                            double caudalActual, double caudalMaximo,
+                            double umbralVigilancia, double umbralAlerta, double umbralEmergencia,
+                            Double lluvia24hMm, Double lluvia72hMm,
+                            Instant fechaEvaluacion, Instant fechaEmisionCaudal, Instant fechaDatosPrecipitacion,
+                            String fuenteCaudal, String fuentePrecipitacion, String fuenteUmbrales,
+                            List<String> factores, List<String> advertencias, String mensaje) {
+        this(reachId, nombreRio, nivel, nivelCaudal, nivelLluvia, confiable, estadoDatos, caudalActual,
+                caudalMaximo, umbralVigilancia, umbralAlerta, umbralEmergencia, lluvia24hMm, lluvia72hMm,
+                fechaEvaluacion, fechaEmisionCaudal, fechaDatosPrecipitacion, fuenteCaudal, fuentePrecipitacion,
+                fuenteUmbrales, factores, advertencias, mensaje, LectorDatosIngresados.NivelAlerta.NORMAL, null);
+    }
 }

@@ -10,6 +10,7 @@ import { useAuth } from '../auth.jsx'
 import { fechaCorta, fmt, visual } from '../estados.js'
 import BotonPush from './BotonPush.jsx'
 import BotonSimular from './BotonSimular.jsx'
+import ComparacionCaudal from './ComparacionCaudal.jsx'
 import Medidor from './Medidor.jsx'
 import Muestras from './Muestras.jsx'
 import Pronostico from './Pronostico.jsx'
@@ -116,6 +117,8 @@ export default function PanelRio({
             <div><p className="k">Lluvia 24 h</p><p className="v v--chico">{fmt(d.lluvia24hMm, 0)} mm</p></div>
             <div><p className="k">Lluvia 72 h</p><p className="v v--chico">{fmt(d.lluvia72hMm, 0)} mm</p></div>
           </div>
+
+          {rioId && <ComparacionCaudal key={`obs-${rioId}`} rioId={rioId} simulado={d.caudalActualOInicial} />}
 
           <p className="k">
             Día de mayor caudal{diaPico ? `: ${fechaCorta(diaPico.fecha)}` : ''} (nivel relativo)
