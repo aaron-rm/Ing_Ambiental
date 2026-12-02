@@ -1,3 +1,6 @@
+& "C:\Program Files\Git\bin\bash.exe" iniciar.sh
+
+
 # Sistema de Alerta Temprana de Inundaciones
 
 ## 1. Qué es
