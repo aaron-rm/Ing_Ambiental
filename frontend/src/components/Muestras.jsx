@@ -277,6 +277,7 @@ export default function Muestras({ rioId }) {
                     <td title="La fecha no se puede editar">{fechaLocalCorta(m.fecha)}</td>
                     <td>
                       <input
+                        className="ed-param"
                         aria-label="Parámetro"
                         list="params-sug"
                         value={edicion.parametro}
@@ -285,7 +286,9 @@ export default function Muestras({ rioId }) {
                       />
                     </td>
                     <td>
+                      <div className="ed-valor-unidad">
                       <input
+                        className="ed-valor"
                         aria-label="Valor"
                         type="number"
                         step="any"
@@ -294,6 +297,7 @@ export default function Muestras({ rioId }) {
                         disabled={guardandoEdicion}
                       />
                       <input
+                        className="ed-unidad"
                         aria-label="Unidad"
                         list="unidades-sug"
                         placeholder="Unidad"
@@ -301,10 +305,12 @@ export default function Muestras({ rioId }) {
                         onChange={cambiarEdicion('unidad')}
                         disabled={guardandoEdicion}
                       />
+                      </div>
                     </td>
                     <td>{m.responsable || '—'}</td>
                     <td>
                       <input
+                        className="ed-nota"
                         aria-label="Nota"
                         value={edicion.nota}
                         onChange={cambiarEdicion('nota')}
