@@ -14,7 +14,7 @@ import java.util.Locale;
 
 /**
  * Servicio de negocio para que los administradores consulten, editen y eliminen cuentas,
- * y modifiquen el rol de usuarios entre {@link Rol#USER} e {@link Rol#INVESTIGADOR}.
+ * y asignen el rol USER, INVESTIGADOR o ADMIN.
  */
 @Service
 public class AdminUsuarioService {
@@ -55,7 +55,8 @@ public class AdminUsuarioService {
     }
 
     /**
-     * Cambia el rol de un usuario no administrador a {@link Rol#USER} o {@link Rol#INVESTIGADOR}.
+     * Cambia el rol de un usuario no administrador a {@link Rol#USER}, {@link Rol#INVESTIGADOR}
+     * o lo promueve a {@link Rol#ADMIN}. El rol de un ADMIN existente no se puede cambiar.
      *
      * @param id        identificador del usuario a actualizar
      * @param solicitud cuerpo con el nombre del nuevo rol
@@ -65,19 +66,7 @@ public class AdminUsuarioService {
      */
     @Transactional
     public UsuarioDTO cambiarRol(Long id, CambiarRolRequest solicitud) {
-        String rolTexto = solicitud == null || solicitud.rol() == null
-                ? ""
-                : solicitud.rol().trim().toUpperCase(Locale.ROOT);
-        Rol nuevoRol;
-        if ("USER".equals(rolTexto)) {
-            nuevoRol = Rol.USER;
-        } else if ("INVESTIGADOR".equals(rolTexto)) {
-            nuevoRol = Rol.INVESTIGADOR;
-        } else {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Rol inválido. Solo se admite USER o INVESTIGADOR.");
-        }
+        Rol nuevoRol = parsearRol(solicitud == null ? null : solicitud.rol());
 
         Usuario usuario = usuarioRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -181,7 +170,7 @@ public class AdminUsuarioService {
                         "No existe un usuario con ID " + id + "."));
     }
 
-    // Convierte el texto del rol a USER o INVESTIGADOR, o lanza 400.
+    // Convierte el texto del rol a USER, INVESTIGADOR o ADMIN, o lanza 400.
     private static Rol parsearRol(String texto) {
         String rol = texto == null ? "" : texto.trim().toUpperCase(Locale.ROOT);
         if ("USER".equals(rol)) {
@@ -190,8 +179,11 @@ public class AdminUsuarioService {
         if ("INVESTIGADOR".equals(rol)) {
             return Rol.INVESTIGADOR;
         }
+        if ("ADMIN".equals(rol)) {
+            return Rol.ADMIN;
+        }
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "Rol inválido. Solo se admite USER o INVESTIGADOR.");
+                "Rol inválido. Solo se admite USER, INVESTIGADOR o ADMIN.");
     }
 
     private static boolean tieneTexto(String valor) {

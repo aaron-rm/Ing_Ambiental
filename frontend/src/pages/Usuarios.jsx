@@ -10,7 +10,7 @@ import { api } from '../api.js'
 import { useAuth } from '../auth.jsx'
 
 /**
- * Vista de administración para consultar usuarios y actualizar sus roles (USER o INVESTIGADOR).
+ * Vista de administración para consultar usuarios y actualizar sus roles (USER, INVESTIGADOR o ADMIN).
  *
  * @returns {JSX.Element} Tabla de gestión de usuarios o aviso de acceso restringido.
  */
@@ -55,6 +55,13 @@ export default function Usuarios() {
   }
 
   const cambiarRol = async (id, nuevoRol) => {
+    if (nuevoRol === 'ADMIN') {
+      const u = usuarios.find((x) => x.id === id)
+      const ok = window.confirm(
+        `¿Hacer ADMIN a "${u?.identificador}"? Tendrá control total y después no se le podrá quitar el rol ni eliminar desde aquí.`,
+      )
+      if (!ok) return
+    }
     setGuardandoId(id)
     setMensajes((m) => ({ ...m, [id]: null }))
     try {
@@ -186,6 +193,7 @@ export default function Usuarios() {
                         >
                           <option value="USER">USER</option>
                           <option value="INVESTIGADOR">INVESTIGADOR</option>
+                          <option value="ADMIN">ADMIN</option>
                         </select>
                       )}
                     </td>

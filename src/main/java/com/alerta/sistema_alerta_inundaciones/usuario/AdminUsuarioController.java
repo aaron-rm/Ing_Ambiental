@@ -43,7 +43,7 @@ public class AdminUsuarioController {
     }
 
     /**
-     * Actualiza el rol asignado a un usuario existente (entre USER e INVESTIGADOR).
+     * Actualiza el rol asignado a un usuario existente (USER, INVESTIGADOR o ADMIN).
      * Endpoint: {@code PUT /api/admin/usuarios/{id}/rol}. Acceso: ADMIN.
      *
      * @param id        identificador del usuario a modificar
