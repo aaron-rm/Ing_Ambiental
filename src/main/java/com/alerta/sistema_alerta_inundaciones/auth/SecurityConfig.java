@@ -81,6 +81,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/rios/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/rios/*/muestras", "/api/rios/*/muestras/csv")
                                 .hasAnyRole("ADMIN", "INVESTIGADOR")
+                        .requestMatchers(HttpMethod.PUT, "/api/rios/*/muestras/*").hasAnyRole("ADMIN", "INVESTIGADOR")
+                        .requestMatchers(HttpMethod.DELETE, "/api/rios/*/muestras/*").hasAnyRole("ADMIN", "INVESTIGADOR")
                         .requestMatchers(HttpMethod.PATCH, "/api/rios/*").hasAnyRole("ADMIN", "INVESTIGADOR")
                         .requestMatchers(HttpMethod.POST, "/api/rios").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/alertas/**").permitAll()

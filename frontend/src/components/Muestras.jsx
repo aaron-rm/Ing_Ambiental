@@ -1,6 +1,6 @@
 /**
  * @file Muestras.jsx
- * Componente para listar, registrar individualmente y cargar por archivo CSV muestras ambientales y mediciones de un río.
+ * Componente para listar, editar, eliminar, registrar individualmente y cargar por archivo CSV muestras ambientales y mediciones de un río.
  * Exporta el componente Muestras por defecto.
  */
 
@@ -56,6 +56,13 @@ export default function Muestras({ rioId }) {
   const [subiendoCsv, setSubiendoCsv] = useState(false)
   const [msgCsv, setMsgCsv] = useState('')
   const [errorCsv, setErrorCsv] = useState('')
+
+  // Edición en la tabla (la fecha no se edita)
+  const [editandoId, setEditandoId] = useState(null)
+  const [edicion, setEdicion] = useState({ parametro: '', valor: '', unidad: '', nota: '' })
+  const [guardandoEdicion, setGuardandoEdicion] = useState(false)
+  const [errorEdicion, setErrorEdicion] = useState('')
+  const [borrandoId, setBorrandoId] = useState(null)
 
   const puedeEditar = usuario?.rol === 'ADMIN' || usuario?.rol === 'INVESTIGADOR'
 
@@ -136,6 +143,71 @@ export default function Muestras({ rioId }) {
     }
   }
 
+  const empezarEdicion = (m) => {
+    setEditandoId(m.id)
+    setEdicion({
+      parametro: m.parametro ?? '',
+      valor: String(m.valor ?? ''),
+      unidad: m.unidad ?? '',
+      nota: m.nota ?? '',
+    })
+    setErrorEdicion('')
+  }
+
+  const cancelarEdicion = () => {
+    setEditandoId(null)
+    setErrorEdicion('')
+  }
+
+  const guardarEdicion = async (id) => {
+    if (!edicion.parametro.trim() || edicion.valor === '') {
+      setErrorEdicion('Indica el parámetro y el valor.')
+      return
+    }
+    const valNum = Number(edicion.valor)
+    if (isNaN(valNum)) {
+      setErrorEdicion('El valor debe ser un número válido.')
+      return
+    }
+    setGuardandoEdicion(true)
+    setErrorEdicion('')
+    try {
+      const actualizada = await api(`/api/rios/${rioId}/muestras/${id}`, {
+        method: 'PUT',
+        token,
+        body: {
+          parametro: edicion.parametro.trim(),
+          valor: valNum,
+          unidad: edicion.unidad.trim() || undefined,
+          nota: edicion.nota.trim() || undefined,
+        },
+      })
+      setMuestras((prev) => prev.map((m) => (m.id === id ? actualizada : m)))
+      setEditandoId(null)
+    } catch (err) {
+      setErrorEdicion(err.message || 'Error al editar la muestra')
+    } finally {
+      setGuardandoEdicion(false)
+    }
+  }
+
+  const eliminarMuestra = async (m) => {
+    if (!window.confirm(`¿Eliminar la muestra de ${m.parametro} (${fechaLocalCorta(m.fecha)})?`)) return
+    setBorrandoId(m.id)
+    setError('')
+    try {
+      await api(`/api/rios/${rioId}/muestras/${m.id}`, { method: 'DELETE', token })
+      setMuestras((prev) => prev.filter((x) => x.id !== m.id))
+      if (editandoId === m.id) setEditandoId(null)
+    } catch (err) {
+      setError(err.message || 'Error al eliminar la muestra')
+    } finally {
+      setBorrandoId(null)
+    }
+  }
+
+  const cambiarEdicion = (campo) => (e) => setEdicion((prev) => ({ ...prev, [campo]: e.target.value }))
+
   const subirCsv = async (e) => {
     const input = e.target
     const file = input?.files?.[0]
@@ -195,17 +267,79 @@ export default function Muestras({ rioId }) {
                 <th>Valor</th>
                 <th>Responsable</th>
                 <th>Nota</th>
+                {puedeEditar && <th>Acciones</th>}
               </tr>
             </thead>
             <tbody>
               {muestras.map((m) => (
-                <tr key={m.id}>
-                  <td>{fechaLocalCorta(m.fecha)}</td>
-                  <td><strong>{m.parametro}</strong></td>
-                  <td>{m.valor} {m.unidad || ''}</td>
-                  <td>{m.responsable || '—'}</td>
-                  <td>{m.nota || '—'}</td>
-                </tr>
+                editandoId === m.id ? (
+                  <tr key={m.id} className="fila-editando">
+                    <td title="La fecha no se puede editar">{fechaLocalCorta(m.fecha)}</td>
+                    <td>
+                      <input
+                        aria-label="Parámetro"
+                        list="params-sug"
+                        value={edicion.parametro}
+                        onChange={cambiarEdicion('parametro')}
+                        disabled={guardandoEdicion}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        aria-label="Valor"
+                        type="number"
+                        step="any"
+                        value={edicion.valor}
+                        onChange={cambiarEdicion('valor')}
+                        disabled={guardandoEdicion}
+                      />
+                      <input
+                        aria-label="Unidad"
+                        list="unidades-sug"
+                        placeholder="Unidad"
+                        value={edicion.unidad}
+                        onChange={cambiarEdicion('unidad')}
+                        disabled={guardandoEdicion}
+                      />
+                    </td>
+                    <td>{m.responsable || '—'}</td>
+                    <td>
+                      <input
+                        aria-label="Nota"
+                        value={edicion.nota}
+                        onChange={cambiarEdicion('nota')}
+                        disabled={guardandoEdicion}
+                      />
+                    </td>
+                    <td className="acciones-muestra">
+                      <button type="button" className="btn btn--chico" onClick={() => guardarEdicion(m.id)} disabled={guardandoEdicion}>
+                        {guardandoEdicion ? 'Guardando…' : 'Guardar'}
+                      </button>
+                      <button type="button" className="btn btn--chico btn--sec" onClick={cancelarEdicion} disabled={guardandoEdicion}>
+                        Cancelar
+                      </button>
+                      {errorEdicion && <p className="error" role="alert">{errorEdicion}</p>}
+                    </td>
+                  </tr>
+                ) : (
+                  <tr key={m.id}>
+                    <td>{fechaLocalCorta(m.fecha)}</td>
+                    <td><strong>{m.parametro}</strong></td>
+                    <td>{m.valor} {m.unidad || ''}</td>
+                    <td>{m.responsable || '—'}</td>
+                    <td>{m.nota || '—'}</td>
+                    {puedeEditar && (
+                      <td className="acciones-muestra">
+                        <button type="button" className="btn btn--chico btn--sec" onClick={() => empezarEdicion(m)} disabled={borrandoId === m.id}>
+                          Editar
+                        </button>
+                        <button type="button" className="btn btn--chico btn--peligro" onClick={() => eliminarMuestra(m)} disabled={borrandoId === m.id}>
+                          {borrandoId === m.id ? 'Eliminando…' : 'Eliminar'}
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                )
               ))}
             </tbody>
           </table>

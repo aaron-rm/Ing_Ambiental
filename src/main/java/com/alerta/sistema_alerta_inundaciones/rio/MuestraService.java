@@ -92,6 +92,57 @@ public class MuestraService {
     }
 
     /**
+     * Edita parámetro, valor, unidad y nota de una muestra. La fecha original se conserva.
+     *
+     * @param rioId     identificador del río
+     * @param muestraId identificador de la muestra
+     * @param solicitud nuevos datos; el campo {@code fecha} se ignora
+     * @return DTO de la muestra actualizada
+     * @throws ResponseStatusException con estado 404 si la muestra no existe en ese río o 400 si los datos son inválidos
+     */
+    @Transactional
+    public MuestraDTO editarMuestra(Long rioId, Long muestraId, CrearMuestraRequest solicitud) {
+        Muestra muestra = buscarMuestraDelRio(rioId, muestraId);
+        if (solicitud == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Los datos de la muestra son obligatorios.");
+        }
+        if (solicitud.valor() == null || !Double.isFinite(solicitud.valor())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "El valor numérico es obligatorio y debe ser finito.");
+        }
+        try {
+            muestra.actualizar(
+                    MuestraCsvParser.validarParametro(solicitud.parametro()),
+                    solicitud.valor(),
+                    MuestraCsvParser.validarUnidad(solicitud.unidad()),
+                    MuestraCsvParser.validarNota(solicitud.nota()));
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
+        }
+        return MuestraDTO.desde(muestraRepository.save(muestra));
+    }
+
+    /**
+     * Elimina una muestra de un río.
+     *
+     * @param rioId     identificador del río
+     * @param muestraId identificador de la muestra
+     * @throws ResponseStatusException con estado 404 si la muestra no existe en ese río
+     */
+    @Transactional
+    public void eliminarMuestra(Long rioId, Long muestraId) {
+        muestraRepository.delete(buscarMuestraDelRio(rioId, muestraId));
+    }
+
+    // Busca la muestra y verifica que pertenezca al río indicado.
+    private Muestra buscarMuestraDelRio(Long rioId, Long muestraId) {
+        return muestraRepository.findByIdAndRioId(muestraId, rioId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "No existe la muestra " + muestraId + " en el río " + rioId + "."));
+    }
+
+    /**
      * Parsea un archivo CSV y guarda todas sus muestras asociadas al río indicado.
      *
      * @param rioId     identificador del río

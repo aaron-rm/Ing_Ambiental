@@ -83,6 +83,21 @@ public class Muestra {
         this.responsable = responsable;
     }
 
+    /**
+     * Actualiza los datos editables de la muestra. La fecha de toma no se modifica.
+     *
+     * @param parametro nombre del parámetro medido
+     * @param valor     valor numérico de la medición
+     * @param unidad    unidad de medida (si es {@code null} se guarda cadena vacía)
+     * @param nota      observaciones adicionales opcionales
+     */
+    public void actualizar(String parametro, double valor, String unidad, String nota) {
+        this.parametro = parametro;
+        this.valor = valor;
+        this.unidad = unidad == null ? "" : unidad;
+        this.nota = nota;
+    }
+
     @PrePersist
     void prePersist() {
         if (creadoEn == null) {
