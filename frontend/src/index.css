@@ -179,6 +179,8 @@ a { color: var(--ink); }
 
 .muestras-seccion { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--linea); padding-top: 16px; margin-top: 8px; }
 .muestras-titulo { margin: 0; font-size: 18px; }
+.acciones-muestra { display: flex; flex-wrap: wrap; gap: 6px; }
+.fila-editando input { width: 100%; min-width: 70px; margin-bottom: 4px; }
 .tabla-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 4px 0 10px; }
 .tabla { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
 .tabla th, .tabla td { padding: 8px 10px; border-bottom: 1px solid var(--linea); white-space: nowrap; }
