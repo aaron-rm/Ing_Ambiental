@@ -7,7 +7,7 @@
 
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
-import { fmt } from '../estados.js'
+import { ESTADOS, fmt } from '../estados.js'
 
 const formatoHora = new Intl.DateTimeFormat('es-PA', {
   timeZone: 'America/Panama',
@@ -116,6 +116,21 @@ export default function ComparacionCaudal({ rioId, simulado }) {
         </p>
       )}
       {hayMedido && obs.advertencia && <p className="k">{obs.advertencia}</p>}
+      {obs?.umbrales && (
+        <p className="k">
+          Caudal de riesgo según lo medido ({obs.umbrales.anios} años, {obs.umbrales.periodo}): vigilancia{' '}
+          {fmt(obs.umbrales.q2, 0)}, alerta {fmt(obs.umbrales.q5, 0)} y emergencia {fmt(obs.umbrales.q25, 0)} m³/s.
+          {obs.nivelMedido && (
+            <>
+              {' '}Con lo medido ahora:{' '}
+              <strong style={{ color: (ESTADOS[obs.nivelMedido] ?? ESTADOS.NORMAL).color }}>
+                {(ESTADOS[obs.nivelMedido] ?? ESTADOS.NORMAL).etiqueta}
+              </strong>
+              .
+            </>
+          )}
+        </p>
+      )}
       {hayMedido && (
         <>
           <SerieMedida serie={obs.serie} simulado={simulado} />

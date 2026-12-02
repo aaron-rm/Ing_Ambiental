@@ -191,7 +191,8 @@ public class AquariusCliente implements ProveedorCaudalObservado {
         return new CaudalObservadoDTO(true, base.fuente(), base.estacionId(), base.estacionNombre(),
                 base.estacionLatitud(), base.estacionLongitud(), null, base.caudalActual(), base.fechaUltimoDato(),
                 base.caudalMaximo(), base.caudalMinimo(), base.serie(), base.fechaConsulta(),
-                motivo + " Se muestran las mediciones guardadas en la base de datos.");
+                motivo + " Se muestran las mediciones guardadas en la base de datos.",
+                base.umbrales(), base.nivelMedido());
     }
 
     // Descarga y procesa la exportación CSV de una estación.
@@ -222,7 +223,9 @@ public class AquariusCliente implements ProveedorCaudalObservado {
                 true, CaudalObservadoDTO.FUENTE, estacion.identificador(), estacion.nombre(),
                 estacion.latitud(), estacion.longitud(), null,
                 redondear(ultimo.caudal()), ultimo.fecha(), redondear(max), redondear(min),
-                List.copyOf(serie), ahora, advertencia);
+                List.copyOf(serie), ahora, advertencia, estacion.umbrales(),
+                estacion.umbrales() != null && estacion.umbrales().validos()
+                        ? estacion.umbrales().nivel(ultimo.caudal()) : null);
     }
 
     /**
@@ -257,13 +260,14 @@ public class AquariusCliente implements ProveedorCaudalObservado {
                 + "Se muestran los datos consultados el " + entrada.fechaConsulta + ".";
         return new CaudalObservadoDTO(true, p.fuente(), p.estacionId(), p.estacionNombre(), p.estacionLatitud(),
                 p.estacionLongitud(), distancia, p.caudalActual(), p.fechaUltimoDato(), p.caudalMaximo(),
-                p.caudalMinimo(), p.serie(), p.fechaConsulta(), aviso);
+                p.caudalMinimo(), p.serie(), p.fechaConsulta(), aviso, p.umbrales(), p.nivelMedido());
     }
 
     private static CaudalObservadoDTO conDistancia(CaudalObservadoDTO p, Double distancia) {
         return new CaudalObservadoDTO(p.disponible(), p.fuente(), p.estacionId(), p.estacionNombre(),
                 p.estacionLatitud(), p.estacionLongitud(), distancia, p.caudalActual(), p.fechaUltimoDato(),
-                p.caudalMaximo(), p.caudalMinimo(), p.serie(), p.fechaConsulta(), p.advertencia());
+                p.caudalMaximo(), p.caudalMinimo(), p.serie(), p.fechaConsulta(), p.advertencia(),
+                p.umbrales(), p.nivelMedido());
     }
 
     private static Double redondear(Double valor) {

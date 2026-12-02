@@ -122,6 +122,33 @@ mediciones guardadas. Se apaga con `CAUDAL_AQUARIUS_SINCRONIZAR=false`.
 3. Estación cuya subcuenca aparece en el nombre del río (p. ej. un río llamado
    "Chagres" agregado a mano en Gamboa usa Chico), hasta 60 km.
 
+## Caudal de riesgo calculado con lo medido
+
+Con los máximos anuales medidos se ajustó una distribución de Gumbel (método de
+momentos, `Q_T = media + K_T · desviación`) y se guardó en `umbrales` de cada
+estación en `catalogo/estaciones-caudal.json`.
+
+| Estación | Serie | Años | Q2 | Q5 | Q25 |
+|---|---|---|---|---|---|
+| CHI Chico (Chagres) | `Discharge.Qmax_anual@CHI` | 15 (2006–2021, sin 2016) | 1 392 | 2 013 | 2 945 m³/s |
+| CDL Candelaria (Pequení) | máximo anual de `Discharge.Qmax_mensual@CDL` | 11 (2012–2022) | 605 | 808 | 1 112 m³/s |
+
+Las otras 6 estaciones con serie de 15 min no tienen máximos anuales publicados;
+habría que descargar toda la serie para calcularlos. `Qmax_anual@CDL` está vacío
+en el portal.
+
+**Cómo se usan** (`ProveedorDatosRiesgoGeoglows.calibrar`):
+- La alerta compara el **pronóstico de GEOGloWS**, que tiene su propio sesgo, así
+  que los umbrales medidos no se usan tal cual. Se llevan a la escala del modelo
+  con el factor `Q2 GEOGloWS / Q2 medido`: así se conserva la forma de la curva
+  medida y el sesgo del modelo se cancela.
+- Si GEOGloWS no entrega periodos de retorno (umbrales de referencia), se usan
+  los medidos directamente, con una advertencia.
+- El panel muestra además el nivel del **caudal medido actual** frente a los
+  umbrales medidos (`nivelMedido` en `/api/rios/{id}/caudal-observado`).
+
+Limitación: 11 a 15 años son pocos para Q25; el valor es orientativo.
+
 ## Formato confirmado de la exportación
 
 `GET https://panama.aquaticinformatics.net/Export/DataSet?DataSet=Discharge.CHI_Q%40CHI&DateRange=Custom&StartTime=2026-11-30&EndTime=2026-12-03&ExportFormat=csv&Compressed=false&RoundData=False`

@@ -21,7 +21,7 @@ class RegistradorRiosEstacionesTest {
 
     private static final long TRAMO_CHAGRES = 770051973L;
     private static final EstacionCaudal CHICO = new EstacionCaudal("CHI", "Chico", "Cuenca Alhajuela.Chagres",
-            9.2636, -79.5097, "Discharge.CHI_Q@CHI", null, List.of(TRAMO_CHAGRES));
+            9.2636, -79.5097, "Discharge.CHI_Q@CHI", null, List.of(TRAMO_CHAGRES), null);
 
     private RegistradorRiosEstaciones registrador(RioRepository repo) {
         GeometriaTramoClient geometria = mock(GeometriaTramoClient.class);
@@ -32,7 +32,7 @@ class RegistradorRiosEstacionesTest {
     @Test
     void nombraElRioConLaEstacionYLaSubcuenca() {
         assertEquals("Chico (Chagres)", RegistradorRiosEstaciones.nombreRio(CHICO));
-        EstacionCaudal sinCarpeta = new EstacionCaudal("GTC", "Gatuncillo", null, 9.2, -79.6, "D@GTC", null, null);
+        EstacionCaudal sinCarpeta = new EstacionCaudal("GTC", "Gatuncillo", null, 9.2, -79.6, "D@GTC", null, null, null);
         assertEquals("Gatuncillo", RegistradorRiosEstaciones.nombreRio(sinCarpeta));
     }
 

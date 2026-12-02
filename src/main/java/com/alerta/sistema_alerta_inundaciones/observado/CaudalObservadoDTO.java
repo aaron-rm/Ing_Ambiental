@@ -21,6 +21,8 @@ import java.util.List;
  * @param serie           serie medida ordenada por fecha (puede estar vacía)
  * @param fechaConsulta   instante en que se consultó la fuente, o {@code null}
  * @param advertencia     motivo de no disponibilidad o aviso sobre los datos, o {@code null}
+ * @param umbrales        caudales de riesgo calculados con lo medido en la estación, o {@code null}
+ * @param nivelMedido     nivel del último caudal medido frente a esos umbrales, o {@code null}
  */
 public record CaudalObservadoDTO(
         boolean disponible,
@@ -36,7 +38,9 @@ public record CaudalObservadoDTO(
         Double caudalMinimo,
         List<PuntoCaudal> serie,
         Instant fechaConsulta,
-        String advertencia
+        String advertencia,
+        UmbralesMedidos umbrales,
+        String nivelMedido
 ) {
 
     /** Nombre de la fuente que se muestra al usuario. */
@@ -66,6 +70,7 @@ public record CaudalObservadoDTO(
                 estacion != null ? estacion.nombre() : null,
                 estacion != null ? estacion.latitud() : null,
                 estacion != null ? estacion.longitud() : null,
-                distanciaKm, null, null, null, null, List.of(), null, motivo);
+                distanciaKm, null, null, null, null, List.of(), null, motivo,
+                estacion != null ? estacion.umbrales() : null, null);
     }
 }

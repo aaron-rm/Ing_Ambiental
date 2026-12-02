@@ -123,6 +123,18 @@ public class CatalogoEstacionesCaudal {
     }
 
     /**
+     * Estación asociada a mano a un tramo de GEOGloWS.
+     *
+     * @param reachId tramo de GEOGloWS
+     * @return estación, o vacío si ninguna lo tiene en {@code reachIds}
+     */
+    public Optional<EstacionCaudal> porTramo(long reachId) {
+        return estaciones.stream()
+                .filter(e -> e.reachIds() != null && e.reachIds().contains(reachId))
+                .findFirst();
+    }
+
+    /**
      * Versión sin nombre de río (solo tramo y distancia).
      *
      * @param reachId  tramo de GEOGloWS del río, o {@code null}

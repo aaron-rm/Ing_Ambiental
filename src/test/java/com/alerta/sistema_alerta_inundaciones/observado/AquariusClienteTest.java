@@ -29,7 +29,7 @@ class AquariusClienteTest {
     private static final String PLANTILLA =
             "/Export/DataSet?DataSet={dataset}&StartTime={inicio}&EndTime={fin}&ExportFormat=csv";
     private static final EstacionCaudal CHICO = new EstacionCaudal(
-            "CHI", "Río Chico", null, 9.10, -79.50, "Discharge.Telemetria@CHI", null, List.of());
+            "CHI", "Río Chico", null, 9.10, -79.50, "Discharge.Telemetria@CHI", null, List.of(), null);
 
     private AquariusCliente cliente(RestClient.Builder builder, List<EstacionCaudal> estaciones) {
         return cliente(builder, estaciones, HistorialCaudal.NINGUNO);
@@ -109,7 +109,7 @@ class AquariusClienteTest {
         servidor.expect(requestTo(containsString("aquarius.test")))
                 .andRespond(withSuccess(csvReciente(5.0), MediaType.TEXT_PLAIN));
         EstacionCaudal lejana = new EstacionCaudal("LEJ", "Lejana", null, 9.9, -79.0, "Discharge.X@LEJ", null,
-                List.of(710039498L));
+                List.of(710039498L), null);
 
         CaudalObservadoDTO datos = cliente(builder, List.of(CHICO, lejana)).obtener(710039498L, null, 9.12, -79.52);
 
@@ -147,7 +147,7 @@ class AquariusClienteTest {
     @Test
     void usaLaUrlPropiaDeLaEstacionSiExiste() {
         EstacionCaudal conUrl = new EstacionCaudal("CHI", "Chico", null, 9.1, -79.5, null,
-                "https://otro.test/Export?d=1&desde={inicio}", List.of());
+                "https://otro.test/Export?d=1&desde={inicio}", List.of(), null);
         AquariusCliente c = cliente(RestClient.builder(), List.of(conUrl));
 
         String url = c.construirUri(conUrl, Instant.parse("2026-12-02T12:00:00Z")).toString();
@@ -187,7 +187,7 @@ class AquariusClienteTest {
     @Test
     void unRioLlamadoComoLaSubcuencaUsaEsaEstacionAunqueEsteLejos() {
         EstacionCaudal chico = new EstacionCaudal("CHI", "Chico", "Cuenca Alhajuela.Chagres", 9.2636, -79.5097,
-                "Discharge.CHI_Q@CHI", null, List.of());
+                "Discharge.CHI_Q@CHI", null, List.of(), null);
         CatalogoEstacionesCaudal catalogo = new CatalogoEstacionesCaudal(List.of(chico), 15);
 
         // Gamboa, a unos 28 km de la estación Chico.

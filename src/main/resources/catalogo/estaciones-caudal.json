@@ -9,7 +9,8 @@
     "urlExportacion": null,
     "reachIds": [
       770070694
-    ]
+    ],
+    "umbrales": null
   },
   {
     "identificador": "BAT",
@@ -21,7 +22,8 @@
     "urlExportacion": null,
     "reachIds": [
       770072786
-    ]
+    ],
+    "umbrales": null
   },
   {
     "identificador": "BURA",
@@ -33,7 +35,8 @@
     "urlExportacion": null,
     "reachIds": [
       770059262
-    ]
+    ],
+    "umbrales": null
   },
   {
     "identificador": "CAN",
@@ -45,7 +48,8 @@
     "urlExportacion": null,
     "reachIds": [
       770058225
-    ]
+    ],
+    "umbrales": null
   },
   {
     "identificador": "CDL",
@@ -57,7 +61,15 @@
     "urlExportacion": null,
     "reachIds": [
       770050929
-    ]
+    ],
+    "umbrales": {
+      "q2": 605.1,
+      "q5": 807.9,
+      "q25": 1111.7,
+      "anios": 11,
+      "periodo": "2012-2022",
+      "serie": "Discharge.Qmax_mensual@CDL (máximo de cada año)"
+    }
   },
   {
     "identificador": "CHI",
@@ -69,7 +81,15 @@
     "urlExportacion": null,
     "reachIds": [
       770051973
-    ]
+    ],
+    "umbrales": {
+      "q2": 1391.7,
+      "q5": 2013.3,
+      "q25": 2944.9,
+      "anios": 15,
+      "periodo": "2006-2021",
+      "serie": "Discharge.Qmax_anual@CHI"
+    }
   },
   {
     "identificador": "CHR",
@@ -81,7 +101,8 @@
     "urlExportacion": null,
     "reachIds": [
       770065503
-    ]
+    ],
+    "umbrales": null
   },
   {
     "identificador": "CNT",
@@ -93,7 +114,8 @@
     "urlExportacion": null,
     "reachIds": [
       770039490
-    ]
+    ],
+    "umbrales": null
   },
   {
     "identificador": "CQA",
@@ -105,7 +127,8 @@
     "urlExportacion": null,
     "reachIds": [
       770036382
-    ]
+    ],
+    "umbrales": null
   },
   {
     "identificador": "GRM",
@@ -117,7 +140,8 @@
     "urlExportacion": null,
     "reachIds": [
       770038455
-    ]
+    ],
+    "umbrales": null
   },
   {
     "identificador": "GTC",
@@ -129,7 +153,8 @@
     "urlExportacion": null,
     "reachIds": [
       770065494
-    ]
+    ],
+    "umbrales": null
   },
   {
     "identificador": "LMA",
@@ -141,7 +166,8 @@
     "urlExportacion": null,
     "reachIds": [
       770058226
-    ]
+    ],
+    "umbrales": null
   },
   {
     "identificador": "PEL",
@@ -153,7 +179,8 @@
     "urlExportacion": null,
     "reachIds": [
       770054048
-    ]
+    ],
+    "umbrales": null
   },
   {
     "identificador": "THE",
@@ -165,7 +192,8 @@
     "urlExportacion": null,
     "reachIds": [
       770067583
-    ]
+    ],
+    "umbrales": null
   },
   {
     "identificador": "TIN",
@@ -177,6 +205,7 @@
     "urlExportacion": null,
     "reachIds": [
       770051980
-    ]
+    ],
+    "umbrales": null
   }
 ]

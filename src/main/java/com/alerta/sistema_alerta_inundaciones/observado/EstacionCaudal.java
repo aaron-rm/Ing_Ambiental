@@ -18,6 +18,7 @@ import java.util.List;
  * @param urlExportacion URL de exportación copiada del portal; si se indica, reemplaza la plantilla general
  * @param reachIds       tramos de GEOGloWS asociados a mano; si el río tiene uno de estos, se usa esta
  *                       estación sin importar la distancia
+ * @param umbrales       caudales de riesgo calculados con lo medido, o {@code null} si no hay historial suficiente
  */
 public record EstacionCaudal(
         String identificador,
@@ -27,7 +28,8 @@ public record EstacionCaudal(
         Double longitud,
         String dataSet,
         String urlExportacion,
-        List<Long> reachIds
+        List<Long> reachIds,
+        UmbralesMedidos umbrales
 ) {
 
     /**
