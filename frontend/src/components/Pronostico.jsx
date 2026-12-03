@@ -6,6 +6,13 @@
 
 import { ESTADOS, fechaCorta, fmt } from '../estados.js'
 
+// El backend nombra el nivel de cada día con su texto ("RIESGO DE INUNDACION", ...);
+// sin esta traducción las barras de alerta y emergencia se pintaban como normales.
+const NIVEL_DIA = {
+  'RIESGO DE INUNDACION': 'ALERTA',
+  'PELIGRO DE INUNDACION': 'EMERGENCIA',
+}
+
 // Barras con el caudal máximo previsto de cada día (hasta 15 días).
 /**
  * Gráfico de barras SVG con el pronóstico de caudal diario y líneas de umbral de riesgo.
@@ -30,7 +37,7 @@ export default function Pronostico({ dias, t1, t2, t3 }) {
         <line key={t} x1="0" x2={ancho} y1={y(t)} y2={y(t)} stroke="#C2185B" strokeWidth="1" strokeDasharray="4 3" />
       ))}
       {dias.map((d, i) => {
-        const color = (ESTADOS[d.estado] ?? ESTADOS.NORMAL).trazo
+        const color = (ESTADOS[NIVEL_DIA[d.estado] ?? d.estado] ?? ESTADOS.NORMAL).trazo
         const h = Math.max(2, alto - y(d.caudalMaximo))
         // Al pasar el cursor (o mantener pulsado en el celular) se ve el día y su caudal máximo, como en la lluvia.
         return (
