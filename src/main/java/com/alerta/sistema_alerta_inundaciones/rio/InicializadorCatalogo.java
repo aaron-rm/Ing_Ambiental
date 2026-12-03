@@ -72,8 +72,11 @@ public class InicializadorCatalogo implements CommandLineRunner {
                     .orElseGet(Rio::new);
             boolean nuevo = rio.getId() == null;
 
-            // Un nombre cambiado a mano por un administrador o investigador se respeta.
-            if (!rio.isNombreEditado()) {
+            // Un nombre cambiado a mano se respeta, salvo que haya quedado dañado ("?" o "\uFFFD")
+            // por una restauración de la base de datos que no usó UTF-8.
+            String actual = rio.getNombre();
+            boolean danado = actual != null && (actual.indexOf('?') >= 0 || actual.indexOf('\uFFFD') >= 0);
+            if (!rio.isNombreEditado() || danado) {
                 rio.setNombre(datos.nombre());
             }
             rio.setGeoglowsId(datos.reachId());
