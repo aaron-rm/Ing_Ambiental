@@ -12,7 +12,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { CircleMarker, GeoJSON, MapContainer, TileLayer, Tooltip, useMap, useMapEvents, ZoomControl } from 'react-leaflet'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../api.js'
-import { CLAVES, guardar, invalidar, modificar, pedirConCache, TIEMPOS } from '../cache.js'
+import { CLAVES, guardar, invalidar, leer, modificar, pedirConCache, TIEMPOS } from '../cache.js'
 import { useAuth } from '../auth.jsx'
 import AgregarRio from '../components/AgregarRio.jsx'
 import AyudaMapa from '../components/AyudaMapa.jsx'
@@ -101,14 +101,16 @@ export default function Mapa() {
   estadosRef.current = estados
 
   // El estado guardado en caché se muestra al instante y se refresca en segundo plano.
+  // «cola»: consultas en segundo plano (ríos seguidos), de pocas en pocas; el río abierto va directo.
   const cargarEstado = useCallback(
-    (rioId, forzar = false) => {
+    (rioId, forzar = false, cola = false) => {
       estadosRef.current = { ...estadosRef.current, [rioId]: { ...estadosRef.current[rioId], cargando: true } }
       setEstados((e) => ({ ...e, [rioId]: { ...e[rioId], cargando: true, error: '' } }))
       pedirConCache(CLAVES.estado(rioId), `/api/alertas/rio/${rioId}`, {
         tiempos: TIEMPOS.estado,
         token,
         forzar,
+        cola,
         alDato: (dto) => setEstados((e) => ({ ...e, [rioId]: { dto, cargando: false, error: '' } })),
       })
         .then(() => setEstados((e) => (e[rioId]?.cargando ? { ...e, [rioId]: { ...e[rioId], cargando: false } } : e)))
@@ -147,6 +149,14 @@ export default function Mapa() {
         if (!activo) return
         listaRios = d
         setRios(d)
+        // Los ríos ya consultados antes (en esta u otra visita) recuperan su color al instante,
+        // en vez de volver a «Sin consultar» al regresar al mapa desde otra página.
+        const guardados = {}
+        for (const r of d) {
+          const g = leer(CLAVES.estado(r.rioId), TIEMPOS.estado.max)
+          if (g) guardados[r.rioId] = { dto: g.d, cargando: false, error: '' }
+        }
+        setEstados((e) => ({ ...guardados, ...e }))
         encuadrar()
       },
     }).catch(fallo)
@@ -175,7 +185,7 @@ export default function Mapa() {
       alDato: (seguidos) => {
         if (!activo) return
         seguidos.forEach((r) => {
-          if (!estadosRef.current[r.rioId]) cargarEstado(r.rioId)
+          if (!estadosRef.current[r.rioId]?.cargando) cargarEstado(r.rioId, false, true)
         })
       },
     }).catch(() => {
@@ -187,8 +197,9 @@ export default function Mapa() {
   }, [token, cargarEstado])
 
   // El resto se consulta al seleccionarlo (en el mapa, el carrusel, la lista o el buscador).
+  // Lo guardado se muestra al instante; solo se vuelve a pedir si ya no está fresco.
   useEffect(() => {
-    if (sel != null && !estadosRef.current[sel]) cargarEstado(sel)
+    if (sel != null) cargarEstado(sel)
   }, [sel, cargarEstado])
 
   const enfocarRio = (id) => {
@@ -349,11 +360,13 @@ export default function Mapa() {
 
         <MapContainer center={[9.0, -79.5]} zoom={10} className="mapa" zoomControl={false}>
           <ZoomControl position="bottomright" />
-          {/* Cada mosaico de 256 px se pinta a 512 px pidiendo un nivel de zoom menos:
-              la geografía coincide y los nombres de calles y lugares se ven al doble de tamaño. */}
+          {/* Mosaicos de alta resolución (@2x, 512 px) de CARTO con datos de OpenStreetMap.
+              Antes se estiraban mosaicos de 256 px a 512 px y el mapa se veía pixelado.
+              Ahora cada imagen ya mide 512 px: los nombres se siguen viendo grandes, pero nítidos. */}
           <TileLayer
-            attribution="&copy; colaboradores de OpenStreetMap"
-            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+            attribution='&copy; colaboradores de <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+            url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png"
+            subdomains="abcd"
             tileSize={512}
             zoomOffset={-1}
             minZoom={1}

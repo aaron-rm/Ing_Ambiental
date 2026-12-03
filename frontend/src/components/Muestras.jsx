@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api.js'
 import { useAuth } from '../auth.jsx'
+import { aCsv, CABECERA_MUESTRAS, descargarCsv, hoyIso, nombreArchivo } from '../csv.js'
 
 function ahoraLocal() {
   const d = new Date()
@@ -35,9 +36,11 @@ function fechaLocalCorta(iso) {
  *
  * @param {Object} props - Propiedades del componente.
  * @param {number|string} props.rioId - Identificador único del río en la base de datos.
+ * @param {string} [props.nombre] - Nombre del río, para el archivo exportado.
+ * @param {(muestras: Array<Object>) => void} [props.onMuestras] - Recibe la lista cada vez que cambia.
  * @returns {JSX.Element} Sección con tabla de muestras históricas y formularios de registro/subida.
  */
-export default function Muestras({ rioId }) {
+export default function Muestras({ rioId, nombre, onMuestras }) {
   const { usuario, token } = useAuth()
   const [muestras, setMuestras] = useState([])
   const [cargando, setCargando] = useState(true)
@@ -65,6 +68,17 @@ export default function Muestras({ rioId }) {
   const [borrandoId, setBorrandoId] = useState(null)
 
   const puedeEditar = usuario?.rol === 'ADMIN' || usuario?.rol === 'INVESTIGADOR'
+
+  // El panel usa la última muestra de caudal en la tarjeta «Caudal: simulado vs. medido».
+  useEffect(() => {
+    onMuestras?.(muestras)
+  }, [muestras, onMuestras])
+
+  // Mismo formato que la subida: el archivo exportado se puede volver a subir sin cambios.
+  const exportarCsv = () => {
+    const filas = muestras.map((m) => [m.fecha, m.parametro, m.valor, m.unidad, m.nota])
+    descargarCsv(`muestras_${nombreArchivo(nombre)}_${hoyIso()}.csv`, aCsv(CABECERA_MUESTRAS, filas))
+  }
 
   const cargarMuestras = useCallback(() => {
     if (!rioId) return
@@ -255,6 +269,12 @@ export default function Muestras({ rioId }) {
 
       {!cargando && muestras.length === 0 && !error && (
         <p className="aviso">Aún no hay muestras registradas.</p>
+      )}
+
+      {muestras.length > 0 && (
+        <button type="button" className="btn btn--sec btn--chico btn--auto" onClick={exportarCsv}>
+          Exportar CSV ({muestras.length})
+        </button>
       )}
 
       {muestras.length > 0 && (

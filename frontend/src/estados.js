@@ -71,3 +71,32 @@ export function fechaCorta(iso) {
   const d = new Date(`${String(iso).slice(0, 10)}T12:00:00`)
   return d.toLocaleDateString('es-PA', { weekday: 'short', day: 'numeric', month: 'short' })
 }
+
+const hoyPanama = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Panama' }).format(new Date())
+
+/**
+ * Dice en cuántos días cae una fecha del pronóstico, contando desde hoy en Panamá.
+ *
+ * @param {string|null|undefined} iso - Fecha (AAAA-MM-DD) del día pronosticado.
+ * @returns {string} «hoy», «mañana», «en N días» o cadena vacía si no hay fecha.
+ */
+export function enCuantosDias(iso) {
+  if (!iso) return ''
+  const dia = Date.parse(`${String(iso).slice(0, 10)}T00:00:00Z`)
+  const hoy = Date.parse(`${hoyPanama()}T00:00:00Z`)
+  if (Number.isNaN(dia) || Number.isNaN(hoy)) return ''
+  const n = Math.round((dia - hoy) / 86_400_000)
+  if (n <= 0) return 'hoy'
+  if (n === 1) return 'mañana'
+  return `en ${n} días`
+}
+
+/**
+ * Día del pronóstico con el mayor caudal máximo.
+ *
+ * @param {Object|null} dto - DTO de alerta del río.
+ * @returns {{fecha: string, caudalMaximo: number}|null}
+ */
+export function diaDelPico(dto) {
+  return (dto?.pronosticoDiario ?? []).reduce((m, x) => (!m || x.caudalMaximo > m.caudalMaximo ? x : m), null)
+}

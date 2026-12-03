@@ -200,6 +200,30 @@ export function limpiarCache() {
   }
 }
 
+// Cola para las consultas en segundo plano (ríos seguidos): como mucho 2 a la vez.
+// El backend consulta GEOGloWS de una en una; si el navegador lanza 10 pedidos juntos,
+// los últimos esperan tanto que el túnel o el proxy los corta y esos ríos quedan sin datos.
+// El río que el usuario abre no pasa por la cola, así que no espera detrás de los demás.
+const MAX_EN_COLA = 2
+let activos = 0
+const pendientes = []
+
+function enCola(tarea) {
+  return new Promise((resolve, reject) => {
+    const correr = () => {
+      activos++
+      tarea()
+        .then(resolve, reject)
+        .finally(() => {
+          activos--
+          pendientes.shift()?.()
+        })
+    }
+    if (activos < MAX_EN_COLA) correr()
+    else pendientes.push(correr)
+  })
+}
+
 /**
  * Pide un recurso con caché «stale-while-revalidate».
  *
@@ -214,15 +238,16 @@ export function limpiarCache() {
  * @param {string} [opciones.token] - Token JWT.
  * @param {(dato: *, deCache: boolean) => void} opciones.alDato - Recibe cada dato.
  * @param {boolean} [opciones.forzar] - Pide al servidor aunque lo guardado esté fresco.
+ * @param {boolean} [opciones.cola] - Pasa por la cola de consultas en segundo plano (máx. 2 a la vez).
  * @returns {Promise<void>} Se rechaza si falla el servidor y no había nada guardado.
  */
-export async function pedirConCache(clave, path, { tiempos, token, alDato, forzar = false }) {
+export async function pedirConCache(clave, path, { tiempos, token, alDato, forzar = false, cola = false }) {
   const guardada = leer(clave, tiempos.max)
   if (guardada) alDato(guardada.d, true)
   if (guardada && !forzar && Date.now() - guardada.t < tiempos.fresco) return
 
   try {
-    const dato = await api(path, { token })
+    const dato = await (cola ? enCola(() => api(path, { token })) : api(path, { token }))
     const igual = guardada && JSON.stringify(guardada.d) === JSON.stringify(dato)
     guardar(clave, dato)
     if (!igual) alDato(dato, false)

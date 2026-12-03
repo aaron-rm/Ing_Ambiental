@@ -257,3 +257,6 @@ a { color: var(--ink); }
 .comparacion__leyenda { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .comparacion__marca { display: inline-block; width: 18px; height: 0; border-top: 2px solid #1F7A5C; }
 .comparacion__marca--sim { border-top: 2px dashed #7A5BB5; }
+.comparacion--vacia { border-style: dashed; }
+.comparacion__nota { font-style: italic; }
+.btn--auto { width: auto; align-self: flex-start; }
