@@ -41,13 +41,7 @@ public class AlmacenDatosLocalesJpa implements AlmacenDatosLocales {
     @Override
     public void guardar(String clave, String fuente, String cuerpo, Instant fecha) {
         try {
-            DatoDescargado fila = repositorio.findById(clave).orElse(null);
-            if (fila == null) {
-                repositorio.save(new DatoDescargado(clave, fuente, cuerpo, fecha));
-            } else {
-                fila.actualizar(fuente, cuerpo, fecha);
-                repositorio.save(fila);
-            }
+            repositorio.guardar(clave, fuente, cuerpo, fecha);
         } catch (RuntimeException e) {
             log.warn("No se pudo guardar la copia local de {}: {}", clave, e.getMessage());
         }

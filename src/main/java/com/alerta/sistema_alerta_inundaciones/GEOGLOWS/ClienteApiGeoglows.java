@@ -78,6 +78,9 @@ public class ClienteApiGeoglows {
     // Copia local en la base de datos (opcional; fuera de Spring queda en null).
     private AlmacenDatosLocales almacen;
     private final AtomicLong consultasEnVivo = new AtomicLong();
+    // Último fallo de periodos de retorno por tramo, para no reintentarlo en cada descarga.
+    private final Map<Long, Instant> falloPeriodosRetorno = new ConcurrentHashMap<>();
+    private static final Duration ESPERA_TRAS_FALLO_PERIODOS = Duration.ofHours(24);
     private final Map<String, EntradaCache> cache = new ConcurrentHashMap<>();
     private final Map<String, Instant> fallosRecientes = new ConcurrentHashMap<>();
     private final Map<String, Object> bloqueos = new ConcurrentHashMap<>();
@@ -304,6 +307,13 @@ public class ClienteApiGeoglows {
         }
         EntradaCache deDisco = cargarDesdeDisco(clave);
         if (deBase == null) {
+            // Copia anterior solo en disco: se pasa a la base para que quede en la copia local.
+            if (deDisco != null && almacen != null) {
+                String cuerpo = leerCuerpoDisco(clave);
+                if (cuerpo != null) {
+                    almacen.guardar("geoglows:" + clave, "GEOGLOWS", cuerpo, deDisco.fechaConsulta);
+                }
+            }
             return deDisco;
         }
         if (deDisco == null || !deDisco.fechaConsulta.isAfter(deBase.fechaConsulta)) {
@@ -324,11 +334,19 @@ public class ClienteApiGeoglows {
      */
     public void descargarTramo(long reachId, Duration edadMaxima) throws IOException, InterruptedException {
         get("forecaststats/" + reachId, "format=json", edadMaxima);
+        Instant fallo = falloPeriodosRetorno.get(reachId);
+        if (fallo != null && fallo.plus(ESPERA_TRAS_FALLO_PERIODOS).isAfter(Instant.now())) {
+            return;
+        }
         try {
             get("returnperiods/" + reachId, "format=json", TTL_RETURN_PERIODS);
+            falloPeriodosRetorno.remove(reachId);
         } catch (IOException e) {
-            // Sin periodos de retorno se usan umbrales de referencia; no detiene la descarga.
-            log.debug("Periodos de retorno no disponibles para {}: {}", reachId, e.getMessage());
+            // Sin periodos de retorno se usan umbrales de referencia; no detiene la descarga
+            // y no se vuelven a pedir hasta dentro de 24 h.
+            falloPeriodosRetorno.put(reachId, Instant.now());
+            log.info("GEOGloWS no entregó periodos de retorno del tramo {} ({}); se reintenta en 24 h.",
+                    reachId, e.getMessage());
         }
     }
 
@@ -395,6 +413,14 @@ public class ClienteApiGeoglows {
                     // Ignorado al limpiar temporal tras fallo de E/S.
                 }
             }
+        }
+    }
+
+    private String leerCuerpoDisco(String clave) {
+        try {
+            return Files.readString(archivoCache(clave), StandardCharsets.UTF_8);
+        } catch (IOException | RuntimeException e) {
+            return null;
         }
     }
 
