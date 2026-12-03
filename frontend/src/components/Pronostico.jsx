@@ -4,7 +4,7 @@
  * Exporta el componente Pronostico por defecto.
  */
 
-import { ESTADOS } from '../estados.js'
+import { ESTADOS, fechaCorta, fmt } from '../estados.js'
 
 // Barras con el caudal máximo previsto de cada día (hasta 15 días).
 /**
@@ -32,7 +32,12 @@ export default function Pronostico({ dias, t1, t2, t3 }) {
       {dias.map((d, i) => {
         const color = (ESTADOS[d.estado] ?? ESTADOS.NORMAL).trazo
         const h = Math.max(2, alto - y(d.caudalMaximo))
-        return <rect key={d.fecha} x={i * paso + 2} y={alto - h} width={paso - 4} height={h} rx="2" fill={color} />
+        // Al pasar el cursor (o mantener pulsado en el celular) se ve el día y su caudal máximo, como en la lluvia.
+        return (
+          <rect key={d.fecha} x={i * paso + 2} y={alto - h} width={paso - 4} height={h} rx="2" fill={color}>
+            <title>{`${fechaCorta(d.fecha)}: ${fmt(d.caudalMaximo)} m³/s`}</title>
+          </rect>
+        )
       })}
       <text x="0" y={alto + 14} fontSize="10" fill="#51605F">Hoy</text>
       <text x={ancho} y={alto + 14} fontSize="10" fill="#51605F" textAnchor="end">Día {dias.length}</text>

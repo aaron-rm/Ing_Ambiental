@@ -149,7 +149,7 @@ export default function Mapa() {
         if (!activo) return
         listaRios = d
         setRios(d)
-        // Los ríos ya consultados antes (en esta u otra visita) recuperan su color al instante,
+        // Los ríos ya consultados mientras se sigue en la app recuperan su color al instante,
         // en vez de volver a «Sin consultar» al regresar al mapa desde otra página.
         const guardados = {}
         for (const r of d) {

@@ -5,8 +5,10 @@
  * Exporta el componente App por defecto.
  */
 
+import { useEffect } from 'react'
 import { Link, NavLink, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import { useAuth } from './auth.jsx'
+import { precargarSeguidos } from './cache.js'
 import Login from './pages/Login.jsx'
 import Mapa from './pages/Mapa.jsx'
 import MisMuestras from './pages/MisMuestras.jsx'
@@ -15,6 +17,10 @@ import Usuarios from './pages/Usuarios.jsx'
 
 function Marco() {
   const { token, usuario, salir } = useAuth()
+  // Al entrar (o iniciar sesión) se empiezan a cargar los ríos que sigue el usuario, en cualquier página.
+  useEffect(() => {
+    precargarSeguidos(token)
+  }, [token])
   return (
     <>
       <header className="cab">

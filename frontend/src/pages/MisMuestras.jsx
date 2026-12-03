@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../api.js'
 import { useAuth } from '../auth.jsx'
-import { aCsv, descargarCsv, hoyIso } from '../csv.js'
+import { aCsv, CABECERA_MUESTRAS, descargarCsv, hoyIso, nombreArchivo } from '../csv.js'
 
 function fechaLocalCorta(iso) {
   if (!iso) return ''
@@ -72,14 +72,25 @@ export default function MisMuestras() {
     (m) => (!filtroResp || m.responsable === filtroResp) && (!filtroRio || String(m.rioId) === filtroRio),
   )
 
-  // Exporta lo filtrado, con el río y el responsable de cada muestra.
+  // Exporta lo filtrado con la misma cabecera que la subida de CSV (fecha,parametro,valor,unidad,nota),
+  // para que cada archivo se pueda volver a subir en su río. Como la subida es por río, se genera
+  // un archivo por cada río que aparezca en la lista.
   const exportarCsv = () => {
-    const filas = visibles.map((m) => [m.rioNombre, m.fecha, m.parametro, m.valor, m.unidad, m.nota, m.responsable])
-    descargarCsv(
-      `muestras_${hoyIso()}.csv`,
-      aCsv(['rio', 'fecha', 'parametro', 'valor', 'unidad', 'nota', 'responsable'], filas),
-    )
+    const porRio = new Map()
+    for (const m of visibles) {
+      if (!porRio.has(m.rioId)) porRio.set(m.rioId, { nombre: m.rioNombre, filas: [] })
+      porRio.get(m.rioId).filas.push([m.fecha, m.parametro, m.valor, m.unidad, m.nota])
+    }
+    let i = 0
+    for (const { nombre, filas } of porRio.values()) {
+      // Pequeña pausa entre descargas para que el navegador no descarte las siguientes.
+      setTimeout(
+        () => descargarCsv(`muestras_${nombreArchivo(nombre)}_${hoyIso()}.csv`, aCsv(CABECERA_MUESTRAS, filas)),
+        i++ * 400,
+      )
+    }
   }
+  const riosVisibles = new Set(visibles.map((m) => m.rioId)).size
 
   const empezarEdicion = (m) => {
     setEditandoId(m.id)
@@ -173,7 +184,7 @@ export default function MisMuestras() {
           )}
           <span className="k">{visibles.length} muestra{visibles.length === 1 ? '' : 's'}</span>
           <button type="button" className="btn btn--sec btn--chico btn--auto" onClick={exportarCsv} disabled={!visibles.length}>
-            Exportar CSV
+            {riosVisibles > 1 ? `Exportar CSV (${riosVisibles} archivos, uno por río)` : 'Exportar CSV'}
           </button>
         </div>
       )}
