@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api.js'
 import { useAuth } from '../auth.jsx'
-import { aCsv, CABECERA_MUESTRAS, descargarCsv, hoyIso, leerCsv, nombreArchivo, SEPARADOR } from '../csv.js'
+import { aCsv, CABECERA_MUESTRAS, descargarCsv, descargarMuestra, hoyIso, leerCsv, nombreArchivo, SEPARADOR } from '../csv.js'
 
 function ahoraLocal() {
   const d = new Date()
@@ -285,7 +285,7 @@ export default function Muestras({ rioId, nombre, onMuestras }) {
                 <th>Valor</th>
                 <th>Responsable</th>
                 <th>Nota</th>
-                {puedeEditar && <th>Acciones</th>}
+                <th>Acciones</th>
               </tr>
             </thead>
             <tbody>
@@ -352,16 +352,21 @@ export default function Muestras({ rioId, nombre, onMuestras }) {
                     <td>{m.valor} {m.unidad || ''}</td>
                     <td>{m.responsable || '—'}</td>
                     <td>{m.nota || '—'}</td>
-                    {puedeEditar && (
-                      <td><div className="acciones-muestra">
-                        <button type="button" className="btn btn--chico btn--sec" onClick={() => empezarEdicion(m)} disabled={borrandoId === m.id}>
-                          Editar
-                        </button>
-                        <button type="button" className="btn btn--chico btn--peligro" onClick={() => eliminarMuestra(m)} disabled={borrandoId === m.id}>
-                          {borrandoId === m.id ? 'Eliminando…' : 'Eliminar'}
-                        </button>
-                      </div></td>
-                    )}
+                    <td><div className="acciones-muestra">
+                      <button type="button" className="btn btn--chico btn--sec" onClick={() => descargarMuestra(m, nombre)} title="Descargar solo esta muestra en CSV">
+                        CSV
+                      </button>
+                      {puedeEditar && (
+                        <>
+                          <button type="button" className="btn btn--chico btn--sec" onClick={() => empezarEdicion(m)} disabled={borrandoId === m.id}>
+                            Editar
+                          </button>
+                          <button type="button" className="btn btn--chico btn--peligro" onClick={() => eliminarMuestra(m)} disabled={borrandoId === m.id}>
+                            {borrandoId === m.id ? 'Eliminando…' : 'Eliminar'}
+                          </button>
+                        </>
+                      )}
+                    </div></td>
                   </tr>
                 )
               ))}
