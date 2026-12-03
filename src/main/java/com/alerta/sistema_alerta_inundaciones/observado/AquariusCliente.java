@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -36,6 +37,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public class AquariusCliente implements ProveedorCaudalObservado {
 
     private static final Logger log = LoggerFactory.getLogger(AquariusCliente.class);
+    private static final DateTimeFormatter FECHA =
+            DateTimeFormatter.ofPattern("d/M/yyyy HH:mm", java.util.Locale.ROOT);
 
     private final RestClient restClient;
     private final CatalogoEstacionesCaudal catalogo;
@@ -43,6 +46,7 @@ public class AquariusCliente implements ProveedorCaudalObservado {
     private final String urlBase;
     private final String plantillaExportacion;
     private final int dias;
+    private final int diasAforos;
     private final Duration cacheTtl;
     private final Duration antiguedadMaxima;
     private final ZoneOffset zonaPorDefecto;
@@ -58,6 +62,7 @@ public class AquariusCliente implements ProveedorCaudalObservado {
      * @param urlBase              URL base del portal
      * @param plantillaExportacion plantilla de la URL de exportación CSV
      * @param dias                 días de historia que se piden
+     * @param diasAforos           días que se piden en estaciones que solo tienen aforos manuales
      * @param cacheMinutos         minutos de vigencia de la caché por estación
      * @param timeoutSegundos      tiempo máximo de conexión y lectura
      * @param horasAntiguedad      horas tras las cuales el último dato se considera viejo
@@ -72,19 +77,28 @@ public class AquariusCliente implements ProveedorCaudalObservado {
             @Value("${caudal.aquarius.url-exportacion:/Export/DataSet?DataSet={dataset}&DateRange=Custom&StartTime={inicio}&EndTime={fin}&ExportFormat=csv&Compressed=false&RoundData=False}")
             String plantillaExportacion,
             @Value("${caudal.aquarius.dias:7}") int dias,
+            @Value("${caudal.aquarius.dias-aforos:120}") int diasAforos,
             @Value("${caudal.aquarius.cache-minutos:15}") long cacheMinutos,
             @Value("${caudal.aquarius.timeout-segundos:8}") int timeoutSegundos,
             @Value("${caudal.aquarius.horas-antiguedad:24}") long horasAntiguedad,
             @Value("${caudal.aquarius.zona:-05:00}") String zona) {
-        this(crearRestClient(timeoutSegundos), catalogo, habilitado, urlBase, plantillaExportacion, dias,
+        this(crearRestClient(timeoutSegundos), catalogo, habilitado, urlBase, plantillaExportacion, dias, diasAforos,
                 Duration.ofMinutes(Math.max(1, cacheMinutos)), Duration.ofHours(Math.max(1, horasAntiguedad)),
                 ZoneOffset.of(zona), historial);
     }
 
-    /** Constructor para pruebas. */
+    /** Constructor para pruebas (120 días para estaciones con solo aforos). */
     AquariusCliente(RestClient restClient, CatalogoEstacionesCaudal catalogo, boolean habilitado, String urlBase,
                     String plantillaExportacion, int dias, Duration cacheTtl, Duration antiguedadMaxima,
                     ZoneOffset zonaPorDefecto, HistorialCaudal historial) {
+        this(restClient, catalogo, habilitado, urlBase, plantillaExportacion, dias, 120, cacheTtl,
+                antiguedadMaxima, zonaPorDefecto, historial);
+    }
+
+    /** Constructor para pruebas. */
+    AquariusCliente(RestClient restClient, CatalogoEstacionesCaudal catalogo, boolean habilitado, String urlBase,
+                    String plantillaExportacion, int dias, int diasAforos, Duration cacheTtl,
+                    Duration antiguedadMaxima, ZoneOffset zonaPorDefecto, HistorialCaudal historial) {
         this.historial = historial == null ? HistorialCaudal.NINGUNO : historial;
         this.restClient = restClient;
         this.catalogo = catalogo;
@@ -92,6 +106,7 @@ public class AquariusCliente implements ProveedorCaudalObservado {
         this.urlBase = urlBase == null ? "" : urlBase.replaceAll("/+$", "");
         this.plantillaExportacion = plantillaExportacion;
         this.dias = Math.max(1, dias);
+        this.diasAforos = Math.max(this.dias, diasAforos);
         this.cacheTtl = cacheTtl;
         this.antiguedadMaxima = antiguedadMaxima;
         this.zonaPorDefecto = zonaPorDefecto;
@@ -180,7 +195,7 @@ public class AquariusCliente implements ProveedorCaudalObservado {
     private CaudalObservadoDTO desdeHistorial(EstacionCaudal estacion, Instant ahora, String motivo) {
         List<CaudalObservadoDTO.PuntoCaudal> serie;
         try {
-            serie = historial.leer(estacion.identificador(), ahora.minus(Duration.ofDays(dias)));
+            serie = historial.leer(estacion.identificador(), ahora.minus(Duration.ofDays(diasDe(estacion))));
         } catch (Exception e) {
             return null;
         }
@@ -204,8 +219,11 @@ public class AquariusCliente implements ProveedorCaudalObservado {
                 .retrieve().body(String.class);
         List<CaudalObservadoDTO.PuntoCaudal> serie = ExportacionAquariusParser.parsear(csv, zonaPorDefecto);
         if (serie.isEmpty()) {
-            return CaudalObservadoDTO.noDisponible(estacion, distancia,
-                    "El portal respondió, pero no hay datos de caudal de los últimos " + dias + " días.");
+            String motivo = esSoloAforos(estacion)
+                    ? "Esta estación no mide caudal de forma continua: solo tiene aforos manuales, y no hay "
+                    + "ninguno en los últimos " + diasDe(estacion) + " días."
+                    : "El portal respondió, pero no hay datos de caudal de los últimos " + diasDe(estacion) + " días.";
+            return CaudalObservadoDTO.noDisponible(estacion, distancia, motivo);
         }
         return resumir(estacion, serie, ahora);
     }
@@ -216,9 +234,17 @@ public class AquariusCliente implements ProveedorCaudalObservado {
         CaudalObservadoDTO.PuntoCaudal ultimo = serie.get(serie.size() - 1);
         double max = serie.stream().mapToDouble(CaudalObservadoDTO.PuntoCaudal::caudal).max().orElse(0);
         double min = serie.stream().mapToDouble(CaudalObservadoDTO.PuntoCaudal::caudal).min().orElse(0);
-        String advertencia = ultimo.fecha().plus(antiguedadMaxima).isBefore(ahora)
-                ? "El último dato medido es del " + ultimo.fecha() + "; puede no reflejar el caudal actual."
-                : null;
+        String advertencia;
+        if (esSoloAforos(estacion)) {
+            advertencia = "Aforo manual del " + FECHA.format(ultimo.fecha().atOffset(zonaPorDefecto))
+                    + ": esta estación no mide caudal de forma continua, así que el valor puede no reflejar "
+                    + "el caudal actual.";
+        } else if (ultimo.fecha().plus(antiguedadMaxima).isBefore(ahora)) {
+            advertencia = "El último dato medido es del " + FECHA.format(ultimo.fecha().atOffset(zonaPorDefecto))
+                    + "; puede no reflejar el caudal actual.";
+        } else {
+            advertencia = null;
+        }
         return new CaudalObservadoDTO(
                 true, CaudalObservadoDTO.FUENTE, estacion.identificador(), estacion.nombre(),
                 estacion.latitud(), estacion.longitud(), null,
@@ -240,18 +266,35 @@ public class AquariusCliente implements ProveedorCaudalObservado {
         String plantilla = estacion.urlExportacion() != null && !estacion.urlExportacion().isBlank()
                 ? estacion.urlExportacion().strip()
                 : plantillaExportacion;
+        int diasConsulta = diasDe(estacion);
         LocalDate fin = ahora.atOffset(zonaPorDefecto).toLocalDate().plusDays(1);
-        LocalDate inicio = fin.minusDays(dias + 1L);
+        LocalDate inicio = fin.minusDays(diasConsulta + 1L);
         String dataSet = estacion.dataSet() == null ? "" : estacion.dataSet();
         String url = plantilla
                 .replace("{dataset}", URLEncoder.encode(dataSet, StandardCharsets.UTF_8))
                 .replace("{inicio}", inicio.toString())
                 .replace("{fin}", fin.toString())
-                .replace("{dias}", Integer.toString(dias));
+                .replace("{dias}", Integer.toString(diasConsulta));
         if (!url.startsWith("http://") && !url.startsWith("https://")) {
             url = urlBase + (url.startsWith("/") ? "" : "/") + url;
         }
         return URI.create(url);
+    }
+
+    /**
+     * Indica si la serie de la estación son aforos manuales ("Field Visits"): mediciones
+     * puntuales cada varias semanas, no un registro continuo.
+     *
+     * @param estacion estación a revisar
+     * @return {@code true} si el data set es de aforos
+     */
+    static boolean esSoloAforos(EstacionCaudal estacion) {
+        return estacion.dataSet() != null && estacion.dataSet().contains("Field Visits");
+    }
+
+    // Días de historia que se piden: más en estaciones con aforos, que son esporádicos.
+    private int diasDe(EstacionCaudal estacion) {
+        return esSoloAforos(estacion) ? diasAforos : dias;
     }
 
     private static CaudalObservadoDTO desdeCache(EntradaCache entrada, Double distancia, String detalle) {

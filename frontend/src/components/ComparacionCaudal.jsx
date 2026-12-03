@@ -75,7 +75,10 @@ export default function ComparacionCaudal({ rioId, simulado }) {
   }, [rioId])
 
   const hayMedido = obs?.disponible && obs.caudalActual != null
-  const diferencia = hayMedido && simulado != null && obs.caudalActual > 0
+  // Un aforo manual de hace semanas no sirve para comparar con el caudal simulado de hoy.
+  const medidoReciente = hayMedido && obs.fechaUltimoDato
+    && Date.now() - new Date(obs.fechaUltimoDato).getTime() < 24 * 3600 * 1000
+  const diferencia = medidoReciente && simulado != null && obs.caudalActual > 0
     ? ((simulado - obs.caudalActual) / obs.caudalActual) * 100
     : null
 
@@ -94,7 +97,7 @@ export default function ComparacionCaudal({ rioId, simulado }) {
             <p className="aviso">Consultando…</p>
           ) : hayMedido ? (
             <>
-              <p className="v">{fmt(obs.caudalActual)} m³/s</p>
+              <p className={medidoReciente ? 'v' : 'v v--chico'}>{fmt(obs.caudalActual)} m³/s</p>
               <p className="k">
                 {obs.estacionNombre || obs.estacionId}
                 {obs.distanciaKm != null ? ` · a ${fmt(obs.distanciaKm)} km` : ''}
@@ -120,7 +123,7 @@ export default function ComparacionCaudal({ rioId, simulado }) {
         <p className="k">
           Caudal de riesgo según lo medido ({obs.umbrales.anios} años, {obs.umbrales.periodo}): vigilancia{' '}
           {fmt(obs.umbrales.q2, 0)}, alerta {fmt(obs.umbrales.q5, 0)} y emergencia {fmt(obs.umbrales.q25, 0)} m³/s.
-          {obs.nivelMedido && (
+          {obs.nivelMedido && medidoReciente && (
             <>
               {' '}Con lo medido ahora:{' '}
               <strong style={{ color: (ESTADOS[obs.nivelMedido] ?? ESTADOS.NORMAL).color }}>
