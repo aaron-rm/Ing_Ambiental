@@ -360,17 +360,12 @@ export default function Mapa() {
 
         <MapContainer center={[9.0, -79.5]} zoom={10} className="mapa" zoomControl={false}>
           <ZoomControl position="bottomright" />
-          {/* Mosaicos de alta resolución (@2x, 512 px) de CARTO con datos de OpenStreetMap.
-              Antes se estiraban mosaicos de 256 px a 512 px y el mapa se veía pixelado.
-              Ahora cada imagen ya mide 512 px: los nombres se siguen viendo grandes, pero nítidos. */}
+          {/* Mosaicos de OpenStreetMap a su tamaño real (256 px). Antes se estiraban a 512 px y se
+              veían pixelados; CARTO en alta resolución ya exige clave de API, así que no se usa. */}
           <TileLayer
-            attribution='&copy; colaboradores de <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
-            url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png"
-            subdomains="abcd"
-            tileSize={512}
-            zoomOffset={-1}
-            minZoom={1}
-            maxZoom={20}
+            attribution='&copy; colaboradores de <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+            maxZoom={19}
           />
           <LimpiarAnimacion />
           <RedimensionarMapa />
