@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api.js'
+import { CLAVES, modificar, pedirConCache, TIEMPOS } from '../cache.js'
 import { useAuth } from '../auth.jsx'
 import BotonPush from '../components/BotonPush.jsx'
 import BotonSimular from '../components/BotonSimular.jsx'
@@ -29,10 +30,16 @@ export default function MisRios() {
   const esAdmin = usuario?.rol === 'ADMIN'
 
   const cargarEstado = useCallback(
-    (rioId) => {
+    (rioId, forzar = false) => {
       setEstados((e) => ({ ...e, [rioId]: { ...e[rioId], cargando: true, error: '' } }))
-      api(`/api/alertas/rio/${rioId}`, { token })
-        .then((dto) => setEstados((e) => ({ ...e, [rioId]: { dto, cargando: false, error: '' } })))
+      // Lo guardado en caché se muestra al instante y se refresca en segundo plano.
+      pedirConCache(CLAVES.estado(rioId), `/api/alertas/rio/${rioId}`, {
+        tiempos: TIEMPOS.estado,
+        token,
+        forzar,
+        alDato: (dto) => setEstados((e) => ({ ...e, [rioId]: { dto, cargando: false, error: '' } })),
+      })
+        .then(() => setEstados((e) => (e[rioId]?.cargando ? { ...e, [rioId]: { ...e[rioId], cargando: false } } : e)))
         .catch((err) => setEstados((e) => ({ ...e, [rioId]: { ...e[rioId], cargando: false, error: err.message } })))
     },
     [token],
@@ -40,13 +47,21 @@ export default function MisRios() {
 
   useEffect(() => {
     let activo = true
-    api('/api/usuarios/me/rios', { token })
-      .then((l) => {
+    const pedidos = new Set()
+    pedirConCache(CLAVES.seguidos, '/api/usuarios/me/rios', {
+      tiempos: TIEMPOS.seguidos,
+      token,
+      alDato: (l) => {
         if (!activo) return
         setLista(l)
-        l.forEach((r) => cargarEstado(r.rioId))
-      })
-      .catch((e) => activo && setError(e.message))
+        // Si el refresco trae la misma lista, no se vuelve a pedir el estado de cada río.
+        l.forEach((r) => {
+          if (pedidos.has(r.rioId)) return
+          pedidos.add(r.rioId)
+          cargarEstado(r.rioId)
+        })
+      },
+    }).catch((e) => activo && setError(e.message))
     return () => {
       activo = false
     }
@@ -56,6 +71,8 @@ export default function MisRios() {
     try {
       await api(`/api/usuarios/me/rios/${id}`, { method: 'DELETE', token })
       setLista((l) => l.filter((r) => r.rioId !== id))
+      modificar(CLAVES.seguidos, (l) => l.filter((r) => r.rioId !== id))
+      modificar(CLAVES.estado(id), (dto) => ({ ...dto, siguiendo: false }))
     } catch (e) {
       setError(e.message)
     }
@@ -113,7 +130,7 @@ export default function MisRios() {
                   estado={e?.dto}
                   cargando={e?.cargando}
                   error={e?.error}
-                  onReintentar={() => cargarEstado(r.rioId)}
+                  onReintentar={() => cargarEstado(r.rioId, true)}
                   mostrarSimulacion={false}
                 />
               )}

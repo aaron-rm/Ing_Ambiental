@@ -7,6 +7,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { api, TOKEN_KEY } from './api.js'
+import { limpiarCache } from './cache.js'
 import { desactivarPush } from './push.js'
 
 const Ctx = createContext(null)
@@ -28,6 +29,8 @@ export function AuthProvider({ children }) {
     // el cierre de sesión local continúa igual.
     desactivarPush(token).catch(() => {})
     localStorage.removeItem(TOKEN_KEY)
+    // Los datos guardados de ríos dependen del usuario (p. ej., cuáles sigue).
+    limpiarCache()
     setToken(null)
     setUsuario(null)
   }, [token])
@@ -54,6 +57,7 @@ export function AuthProvider({ children }) {
   const entrar = async (modo, credenciales) => {
     const r = await api(`/api/auth/${modo}`, { method: 'POST', body: credenciales })
     localStorage.setItem(TOKEN_KEY, r.token)
+    limpiarCache()
     setUsuario(r.usuario)
     setToken(r.token)
   }

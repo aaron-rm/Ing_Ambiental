@@ -12,6 +12,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { CircleMarker, GeoJSON, MapContainer, TileLayer, Tooltip, useMap, useMapEvents, ZoomControl } from 'react-leaflet'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../api.js'
+import { CLAVES, guardar, invalidar, modificar, pedirConCache, TIEMPOS } from '../cache.js'
 import { useAuth } from '../auth.jsx'
 import AgregarRio from '../components/AgregarRio.jsx'
 import AyudaMapa from '../components/AyudaMapa.jsx'
@@ -81,6 +82,8 @@ export default function Mapa() {
   const esAdmin = usuario?.rol === 'ADMIN'
   const navigate = useNavigate()
   const [geo, setGeo] = useState(null)
+  // Sube cuando llegan trazos nuevos del servidor, para que Leaflet redibuje las capas.
+  const [geoVer, setGeoVer] = useState(0)
   const [rios, setRios] = useState([])
   const [errorCarga, setErrorCarga] = useState('')
   const [estados, setEstados] = useState({})
@@ -97,55 +100,85 @@ export default function Mapa() {
   const estadosRef = useRef(estados)
   estadosRef.current = estados
 
+  // El estado guardado en caché se muestra al instante y se refresca en segundo plano.
   const cargarEstado = useCallback(
-    (rioId) => {
+    (rioId, forzar = false) => {
       estadosRef.current = { ...estadosRef.current, [rioId]: { ...estadosRef.current[rioId], cargando: true } }
       setEstados((e) => ({ ...e, [rioId]: { ...e[rioId], cargando: true, error: '' } }))
-      api(`/api/alertas/rio/${rioId}`, { token })
-        .then((dto) => setEstados((e) => ({ ...e, [rioId]: { dto, cargando: false, error: '' } })))
+      pedirConCache(CLAVES.estado(rioId), `/api/alertas/rio/${rioId}`, {
+        tiempos: TIEMPOS.estado,
+        token,
+        forzar,
+        alDato: (dto) => setEstados((e) => ({ ...e, [rioId]: { dto, cargando: false, error: '' } })),
+      })
+        .then(() => setEstados((e) => (e[rioId]?.cargando ? { ...e, [rioId]: { ...e[rioId], cargando: false } } : e)))
         .catch((err) => setEstados((e) => ({ ...e, [rioId]: { ...e[rioId], cargando: false, error: err.message } })))
     },
     [token],
   )
 
+  // Lista de ríos y trazos: se muestran desde la caché (si hay) y se refrescan en segundo plano.
   useEffect(() => {
     let activo = true
-    Promise.all([api('/api/rios'), api('/api/rios/mapa')])
-      .then(([listaRios, mapa]) => {
-        if (!activo) return
-        setRios(listaRios)
-        setGeo(mapa)
-        const inicial = Number(new URLSearchParams(window.location.search).get('rio')) || null
-        const f = mapa.features?.find((x) => x.properties.rioId === inicial)
-        const b = L.geoJSON(f ?? mapa).getBounds()
-        // Sin río inicial se encuadran todos los ríos, también los que aún no tienen trazo
-        // (por ejemplo, los de las estaciones del Canal recién registrados).
-        if (!f) {
-          for (const r of listaRios) {
-            if (r.latitud != null && r.longitud != null) b.extend([r.latitud, r.longitud])
-          }
+    let listaRios = null
+    let mapa = null
+    let encuadrado = false
+    // El mapa se encuadra una sola vez, con los primeros datos disponibles; el refresco no lo mueve.
+    const encuadrar = () => {
+      if (encuadrado || !listaRios || !mapa) return
+      encuadrado = true
+      const inicial = Number(new URLSearchParams(window.location.search).get('rio')) || null
+      const f = mapa.features?.find((x) => x.properties.rioId === inicial)
+      const b = L.geoJSON(f ?? mapa).getBounds()
+      // Sin río inicial se encuadran todos los ríos, también los que aún no tienen trazo
+      // (por ejemplo, los de las estaciones del Canal recién registrados).
+      if (!f) {
+        for (const r of listaRios) {
+          if (r.latitud != null && r.longitud != null) b.extend([r.latitud, r.longitud])
         }
-        if (b.isValid()) setDestino({ bounds: b })
-        // No se consulta GEOGloWS para todos: solo los seguidos y el río que se seleccione.
-      })
-      .catch((e) => activo && setErrorCarga(e.message))
+      }
+      if (b.isValid()) setDestino({ bounds: b })
+      // No se consulta GEOGloWS para todos: solo los seguidos y el río que se seleccione.
+    }
+    const fallo = (e) => activo && setErrorCarga(e.message)
+    pedirConCache(CLAVES.rios, '/api/rios', {
+      tiempos: TIEMPOS.catalogo,
+      alDato: (d) => {
+        if (!activo) return
+        listaRios = d
+        setRios(d)
+        encuadrar()
+      },
+    }).catch(fallo)
+    pedirConCache(CLAVES.mapa, '/api/rios/mapa', {
+      tiempos: TIEMPOS.catalogo,
+      alDato: (d) => {
+        if (!activo) return
+        mapa = d
+        setGeo(d)
+        setGeoVer((v) => v + 1)
+        encuadrar()
+      },
+    }).catch(fallo)
     return () => {
       activo = false
     }
-  }, [cargarEstado])
+  }, [])
 
   // Con sesión, se cargan de entrada solo los ríos que el usuario sigue.
   useEffect(() => {
     if (!token) return
     let activo = true
-    api('/api/usuarios/me/rios', { token })
-      .then((seguidos) => {
+    pedirConCache(CLAVES.seguidos, '/api/usuarios/me/rios', {
+      tiempos: TIEMPOS.seguidos,
+      token,
+      alDato: (seguidos) => {
         if (!activo) return
         seguidos.forEach((r) => {
           if (!estadosRef.current[r.rioId]) cargarEstado(r.rioId)
         })
-      })
-      .catch(() => {
+      },
+    }).catch(() => {
         // Sin la lista de seguidos, los ríos se consultan al tocarlos
       })
     return () => {
@@ -188,6 +221,8 @@ export default function Mapa() {
     try {
       await api(`/api/usuarios/me/rios/${id}`, { method: siguiendo ? 'DELETE' : 'POST', token })
       setEstados((e) => ({ ...e, [id]: { ...e[id], dto: { ...e[id].dto, siguiendo: !siguiendo } } }))
+      modificar(CLAVES.estado(id), (dto) => ({ ...dto, siguiendo: !siguiendo }))
+      invalidar(CLAVES.seguidos)
     } catch (err) {
       setAviso(err.message)
     } finally {
@@ -211,6 +246,14 @@ export default function Mapa() {
         : prev,
     )
     setEstados((e) => (e[id]?.dto ? { ...e, [id]: { ...e[id], dto: { ...e[id].dto, nombreRio: nuevo } } } : e))
+    // Se actualiza también lo guardado para que el nombre nuevo aparezca en las demás páginas.
+    modificar(CLAVES.rios, (l) => l.map((r) => (r.rioId === id ? { ...r, nombre: nuevo } : r)))
+    modificar(CLAVES.mapa, (m) => ({
+      ...m,
+      features: m.features?.map((f) => (f.properties?.rioId === id ? { ...f, properties: { ...f.properties, nombre: nuevo } } : f)),
+    }))
+    modificar(CLAVES.seguidos, (l) => l.map((r) => (r.rioId === id ? { ...r, nombre: nuevo } : r)))
+    modificar(CLAVES.estado(id), (dto) => ({ ...dto, nombreRio: nuevo }))
   }
 
   const eliminarRio = async () => {
@@ -222,6 +265,11 @@ export default function Mapa() {
     setAviso('')
     try {
       await api(`/api/admin/rios/${sel}`, { method: 'DELETE', token })
+      const borrado = sel
+      modificar(CLAVES.rios, (l) => l.filter((r) => r.rioId !== borrado))
+      modificar(CLAVES.mapa, (m) => ({ ...m, features: m.features?.filter((f) => f.properties?.rioId !== borrado) ?? [] }))
+      modificar(CLAVES.seguidos, (l) => l.filter((r) => r.rioId !== borrado))
+      invalidar(CLAVES.estado(borrado))
       setRios((prev) => prev.filter((r) => r.rioId !== sel))
       setGeo((prev) => (prev ? { ...prev, features: prev.features?.filter((f) => f.properties?.rioId !== sel) ?? [] } : prev))
       setEstados((prev) => {
@@ -329,7 +377,7 @@ export default function Mapa() {
             const v = visualRio(estados[id])
             const elegido = sel === id
             return (
-              <Fragment key={id}>
+              <Fragment key={`${id}-${geoVer}`}>
                 <GeoJSON
                   key={`v-${id}-${v.trazo}-${elegido}`}
                   data={f}
@@ -407,6 +455,7 @@ export default function Mapa() {
               onPuntoChange={setPunto}
               onCreado={async (nuevo) => {
                 setRios((prev) => [...prev, nuevo])
+                modificar(CLAVES.rios, (l) => [...l, nuevo])
                 cargarEstado(nuevo.rioId)
                 elegir(nuevo.rioId)
                 if (nuevo?.latitud != null && nuevo?.longitud != null) {
@@ -414,6 +463,7 @@ export default function Mapa() {
                 }
                 try {
                   const mapa = await api('/api/rios/mapa')
+                  guardar(CLAVES.mapa, mapa)
                   setGeo(mapa)
                   const f = mapa?.features?.find((x) => x.properties?.rioId === nuevo.rioId)
                   if (f) {
@@ -439,7 +489,7 @@ export default function Mapa() {
               estado={est?.dto}
               cargando={est?.cargando}
               error={est?.error}
-              onReintentar={() => cargarEstado(sel)}
+              onReintentar={() => cargarEstado(sel, true)}
               siguiendo={Boolean(est?.dto?.siguiendo)}
               ocupado={ocupado}
               onAlternar={() => alternar(sel)}
