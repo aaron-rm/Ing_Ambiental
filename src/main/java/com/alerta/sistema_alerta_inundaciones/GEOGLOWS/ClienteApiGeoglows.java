@@ -21,15 +21,19 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+
+import com.alerta.sistema_alerta_inundaciones.local.AlmacenDatosLocales;
 
 /**
  * =====================================================================================
@@ -69,6 +73,11 @@ public class ClienteApiGeoglows {
     private final Path cacheDir;
     private final Duration ventanaFallo;
     private Duration timeoutPeticion = TIMEOUT_PETICION;
+    // Antigüedad máxima de la copia local que se entrega sin consultar en vivo.
+    private Duration ttlLectura;
+    // Copia local en la base de datos (opcional; fuera de Spring queda en null).
+    private AlmacenDatosLocales almacen;
+    private final AtomicLong consultasEnVivo = new AtomicLong();
     private final Map<String, EntradaCache> cache = new ConcurrentHashMap<>();
     private final Map<String, Instant> fallosRecientes = new ConcurrentHashMap<>();
     private final Map<String, Object> bloqueos = new ConcurrentHashMap<>();
@@ -86,7 +95,8 @@ public class ClienteApiGeoglows {
             @Value("${geoglows.cache-minutos:15}") long cacheMinutos,
             @Value("${geoglows.max-concurrentes:1}") int maxConcurrentes,
             @Value("${geoglows.intervalo-minimo-ms:1500}") long intervaloMinimoMs,
-            @Value("${geoglows.cache-dir:${user.home}/.ing-ambiental/geoglows-cache}") String cacheDir) {
+            @Value("${geoglows.cache-dir:${user.home}/.ing-ambiental/geoglows-cache}") String cacheDir,
+            @Value("${datos-locales.edad-maxima-geoglows-horas:12}") long edadMaximaLocalHoras) {
         this(
                 BASE_URL,
                 Duration.ofMinutes(Math.max(1, cacheMinutos)),
@@ -95,6 +105,21 @@ public class ClienteApiGeoglows {
                 intervaloMinimoMs,
                 resolverCacheDir(cacheDir),
                 VENTANA_FALLO_DEFECTO);
+        Duration edadLocal = Duration.ofHours(Math.max(0, edadMaximaLocalHoras));
+        if (edadLocal.compareTo(cacheTtl) > 0) {
+            this.ttlLectura = edadLocal;
+        }
+    }
+
+    /**
+     * Conecta la copia local en la base de datos. Las consultas leen primero de
+     * ahí y cada respuesta nueva de GEOGloWS se guarda.
+     *
+     * @param almacen almacén de respuestas descargadas
+     */
+    @Autowired(required = false)
+    public void setAlmacen(AlmacenDatosLocales almacen) {
+        this.almacen = almacen;
     }
 
     /**
@@ -166,6 +191,7 @@ public class ClienteApiGeoglows {
                 .connectTimeout(Duration.ofSeconds(4))
                 .build();
         this.cacheTtl = cacheTtl;
+        this.ttlLectura = cacheTtl;
         this.esperaBase = esperaBase;
         this.semaforo = new Semaphore(Math.max(1, maxConcurrentes));
         this.ritmo = new RitmoPeticiones(intervaloMinimoMs);
@@ -195,7 +221,13 @@ public class ClienteApiGeoglows {
      */
     private Map<String, Object> get(String path, String query) throws IOException, InterruptedException {
         String clave = path + (query.isEmpty() ? "" : "?" + query);
-        Duration ttl = ttlPara(clave);
+        return get(path, query, ttlPara(clave));
+    }
+
+    // Igual que get(path, query), con la antigüedad máxima aceptada de la copia guardada.
+    private Map<String, Object> get(String path, String query, Duration ttl)
+            throws IOException, InterruptedException {
+        String clave = path + (query.isEmpty() ? "" : "?" + query);
         EntradaCache entrada = cache.get(clave);
         Instant ahora = Instant.now();
 
@@ -208,7 +240,7 @@ public class ClienteApiGeoglows {
         synchronized (bloqueos.computeIfAbsent(clave, k -> new Object())) {
             entrada = cache.get(clave);
             if (entrada == null) {
-                entrada = cargarDesdeDisco(clave);
+                entrada = cargarCopiaLocal(clave);
                 if (entrada != null) {
                     cache.put(clave, entrada);
                 }
@@ -236,6 +268,9 @@ public class ClienteApiGeoglows {
                 EntradaCache nueva = consultar(path, query);
                 fallosRecientes.remove(clave);
                 guardarEnDisco(clave, nueva.cuerpoCrudo);
+                if (almacen != null) {
+                    almacen.guardar("geoglows:" + clave, "GEOGLOWS", nueva.cuerpoCrudo, nueva.fechaConsulta);
+                }
                 cache.put(clave, new EntradaCache(nueva.fechaConsulta, nueva.respuesta, null));
                 return nueva.respuesta;
             } catch (IOException e) {
@@ -251,7 +286,66 @@ public class ClienteApiGeoglows {
     }
 
     private Duration ttlPara(String clave) {
-        return clave.startsWith("returnperiods") ? TTL_RETURN_PERIODS : cacheTtl;
+        return clave.startsWith("returnperiods") ? TTL_RETURN_PERIODS : ttlLectura;
+    }
+
+    // Busca la copia más reciente entre la base de datos y el disco.
+    private EntradaCache cargarCopiaLocal(String clave) {
+        EntradaCache deBase = null;
+        if (almacen != null) {
+            Optional<AlmacenDatosLocales.DatoLocal> dato = almacen.leer("geoglows:" + clave);
+            if (dato.isPresent() && dato.get().cuerpo() != null && !dato.get().cuerpo().isBlank()) {
+                try {
+                    deBase = new EntradaCache(dato.get().fecha(), parsearMapa(dato.get().cuerpo()), null);
+                } catch (RuntimeException e) {
+                    log.warn("Copia local ilegible para {}: {}", clave, e.getMessage());
+                }
+            }
+        }
+        EntradaCache deDisco = cargarDesdeDisco(clave);
+        if (deBase == null) {
+            return deDisco;
+        }
+        if (deDisco == null || !deDisco.fechaConsulta.isAfter(deBase.fechaConsulta)) {
+            return deBase;
+        }
+        return deDisco;
+    }
+
+    /**
+     * Descarga a la copia local el pronóstico y los periodos de retorno de un
+     * tramo. Solo consulta GEOGloWS si lo guardado tiene más de
+     * {@code edadMaxima} (los periodos de retorno, más de 7 días).
+     *
+     * @param reachId    identificador del tramo
+     * @param edadMaxima antigüedad a partir de la cual se vuelve a descargar el pronóstico
+     * @throws IOException          si GEOGloWS falla y no hay copia anterior
+     * @throws InterruptedException si el hilo es interrumpido
+     */
+    public void descargarTramo(long reachId, Duration edadMaxima) throws IOException, InterruptedException {
+        get("forecaststats/" + reachId, "format=json", edadMaxima);
+        try {
+            get("returnperiods/" + reachId, "format=json", TTL_RETURN_PERIODS);
+        } catch (IOException e) {
+            // Sin periodos de retorno se usan umbrales de referencia; no detiene la descarga.
+            log.debug("Periodos de retorno no disponibles para {}: {}", reachId, e.getMessage());
+        }
+    }
+
+    /**
+     * Hora en que se descargó de GEOGloWS el pronóstico que se está usando para el tramo.
+     *
+     * @param reachId identificador del tramo
+     * @return hora de descarga, o vacío si aún no se consultó
+     */
+    public Optional<Instant> fechaDescargaPronostico(long reachId) {
+        EntradaCache entrada = cache.get("forecaststats/" + reachId + "?format=json");
+        return Optional.ofNullable(entrada).map(EntradaCache::fechaConsulta);
+    }
+
+    /** @return número de consultas HTTP hechas a GEOGloWS desde el arranque */
+    public long consultasEnVivo() {
+        return consultasEnVivo.get();
     }
 
     // Lee y deserializa una respuesta JSON previamente guardada en disco.
@@ -323,6 +417,7 @@ public class ClienteApiGeoglows {
             semaforo.acquire();
             try {
                 ritmo.esperarTurno();
+                consultasEnVivo.incrementAndGet();
                 resp = http.send(req, HttpResponse.BodyHandlers.ofString());
             } catch (HttpTimeoutException e) {
                 // Una respuesta lenta suele salir al reintentar; solo se rinde en el último intento.
@@ -700,7 +795,7 @@ public class ClienteApiGeoglows {
      * Parser JSON minimalista (sin dependencias externas), usado solo por este cliente
      * para interpretar las respuestas de la API.
      */
-    static final class Json {
+    public static final class Json {
         private final String s;
         private int i;
 
@@ -708,7 +803,7 @@ public class ClienteApiGeoglows {
             this.s = s;
         }
 
-        static Object parse(String texto) {
+        public static Object parse(String texto) {
             Json p = new Json(texto);
             p.skipWs();
             return p.parseValue();

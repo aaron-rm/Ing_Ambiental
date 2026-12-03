@@ -12,6 +12,10 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -19,7 +23,10 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import com.alerta.sistema_alerta_inundaciones.local.AlmacenDatosLocales;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ClienteApiGeoglowsTest {
@@ -240,6 +247,51 @@ class ClienteApiGeoglowsTest {
 
         assertEquals(7.0, resultado.mediaSerie.get(0).valor);
         assertEquals(2, solicitudes.get());
+    }
+
+    @Test
+    void leeDeLaCopiaLocalSinConsultarYDescargaRenuevaLoViejo() throws Exception {
+        servidor.createContext("/api/v2/forecaststats/710039498", intercambio -> {
+            solicitudes.incrementAndGet();
+            responder(intercambio, 200, pronostico(9.0));
+        });
+        AlmacenMemoria almacen = new AlmacenMemoria();
+        ClienteApiGeoglows primero = cliente(Duration.ofHours(12));
+        primero.setAlmacen(almacen);
+        primero.descargarTramo(710039498L, Duration.ofHours(3));
+        assertEquals(1, solicitudes.get());
+        assertTrue(primero.fechaDescargaPronostico(710039498L).isPresent());
+
+        // Otro arranque del backend: la ficha sale de la base sin llamar a GEOGloWS.
+        ClienteApiGeoglows segundo = cliente(Duration.ofHours(12));
+        segundo.setAlmacen(almacen);
+        assertEquals(9.0, segundo.obtenerPronostico(710039498L).mediaSerie.get(0).valor);
+        assertEquals(1, solicitudes.get());
+
+        // Una copia de hace 5 h se renueva en la descarga (renovar a las 3 h), no en la lectura.
+        String clave = "geoglows:forecaststats/710039498?format=json";
+        almacen.datos.put(clave, new AlmacenDatosLocales.DatoLocal(
+                almacen.datos.get(clave).cuerpo(), Instant.now().minus(Duration.ofHours(5))));
+        ClienteApiGeoglows tercero = cliente(Duration.ofHours(12));
+        tercero.setAlmacen(almacen);
+        tercero.obtenerPronostico(710039498L);
+        assertEquals(1, solicitudes.get());
+        tercero.descargarTramo(710039498L, Duration.ofHours(3));
+        assertEquals(2, solicitudes.get());
+    }
+
+    private static final class AlmacenMemoria implements AlmacenDatosLocales {
+        final Map<String, DatoLocal> datos = new ConcurrentHashMap<>();
+
+        @Override
+        public Optional<DatoLocal> leer(String clave) {
+            return Optional.ofNullable(datos.get(clave));
+        }
+
+        @Override
+        public void guardar(String clave, String fuente, String cuerpo, Instant fecha) {
+            datos.put(clave, new DatoLocal(cuerpo, fecha));
+        }
     }
 
     private ClienteApiGeoglows cliente(Duration ttl) {

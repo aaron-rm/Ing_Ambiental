@@ -4,7 +4,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -16,14 +15,20 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+
+import com.alerta.sistema_alerta_inundaciones.GEOGLOWS.ClienteApiGeoglows;
+import com.alerta.sistema_alerta_inundaciones.local.AlmacenDatosLocales;
 
 /**
  * Cliente de Open-Meteo para pronóstico horario de precipitación.
  *
  * Open-Meteo es una API pública documentada que no requiere clave para este uso.
- * Se consulta una sola vez por coordenada aproximada y se cachea durante unos
- * minutos para respetar límites de uso y evitar llamadas innecesarias.
+ * La respuesta cruda se guarda por coordenada (en memoria y, con Spring, en la
+ * base de datos local) y los acumulados se recalculan en cada lectura respecto
+ * de la hora actual. La descarga periódica la renueva; una lectura solo consulta
+ * en vivo si la copia guardada es más vieja que la vigencia configurada.
  */
 @Component
 public class OpenMeteoCliente implements ProveedorPrecipitacion {
@@ -32,8 +37,9 @@ public class OpenMeteoCliente implements ProveedorPrecipitacion {
     private static final int DIAS_PRONOSTICO = 7;
 
     private final RestClient restClient;
-    private final Duration cacheTtl;
+    private Duration cacheTtl;
     private final Map<String, EntradaCache> cache = new ConcurrentHashMap<>();
+    private AlmacenDatosLocales almacen;
 
     /**
      * Crea el cliente de producción apuntando a la API de Open-Meteo.
@@ -44,8 +50,23 @@ public class OpenMeteoCliente implements ProveedorPrecipitacion {
     @Autowired
     public OpenMeteoCliente(
             @Value("${clima.open-meteo.url:https://api.open-meteo.com/v1/forecast}") String url,
-            @Value("${clima.open-meteo.cache-minutos:15}") long cacheMinutos) {
+            @Value("${clima.open-meteo.cache-minutos:15}") long cacheMinutos,
+            @Value("${datos-locales.edad-maxima-lluvia-minutos:180}") long edadMaximaLocalMinutos) {
         this(RestClient.builder().baseUrl(url).build(), Duration.ofMinutes(Math.max(1, cacheMinutos)));
+        Duration edadLocal = Duration.ofMinutes(Math.max(0, edadMaximaLocalMinutos));
+        if (edadLocal.compareTo(cacheTtl) > 0) {
+            this.cacheTtl = edadLocal;
+        }
+    }
+
+    /**
+     * Conecta la copia local en la base de datos.
+     *
+     * @param almacen almacén de respuestas descargadas
+     */
+    @Autowired(required = false)
+    public void setAlmacen(AlmacenDatosLocales almacen) {
+        this.almacen = almacen;
     }
 
     /** Constructor para pruebas con un servidor HTTP local. */
@@ -64,54 +85,91 @@ public class OpenMeteoCliente implements ProveedorPrecipitacion {
      */
     @Override
     public DatosPrecipitacion obtener(double latitud, double longitud) {
+        return obtener(latitud, longitud, cacheTtl);
+    }
+
+    /**
+     * Descarga a la copia local la lluvia de una coordenada si lo guardado tiene
+     * más de {@code edadMaxima}.
+     *
+     * @param latitud    latitud en grados
+     * @param longitud   longitud en grados
+     * @param edadMaxima antigüedad a partir de la cual se vuelve a descargar
+     * @return datos de precipitación (vigentes, en caché o no disponibles)
+     */
+    public DatosPrecipitacion descargar(double latitud, double longitud, Duration edadMaxima) {
+        return obtener(latitud, longitud, edadMaxima);
+    }
+
+    // Usa la copia guardada si tiene menos de edadMaxima; si no, consulta en vivo.
+    private DatosPrecipitacion obtener(double latitud, double longitud, Duration edadMaxima) {
         String clave = String.format(java.util.Locale.US, "%.3f,%.3f", latitud, longitud);
         EntradaCache entrada = cache.get(clave);
+        if (entrada == null && almacen != null) {
+            Optional<AlmacenDatosLocales.DatoLocal> dato = almacen.leer("openmeteo:" + clave);
+            if (dato.isPresent()) {
+                entrada = new EntradaCache(dato.get().fecha(), dato.get().cuerpo());
+                cache.put(clave, entrada);
+            }
+        }
         Instant ahora = Instant.now();
 
-        if (entrada != null && entrada.fechaConsulta.plus(cacheTtl).isAfter(ahora)) {
-            return entrada.datos;
+        if (entrada != null && entrada.fechaConsulta.plus(edadMaxima).isAfter(ahora)) {
+            DatosPrecipitacion guardada = procesar(entrada.cuerpo, latitud, longitud, entrada.fechaConsulta);
+            if (guardada.disponible()) {
+                return guardada;
+            }
         }
 
         try {
-            DatosPrecipitacion datos = consultar(latitud, longitud);
+            String cuerpo = consultar(latitud, longitud);
+            Instant fecha = Instant.now();
+            DatosPrecipitacion datos = cuerpo == null
+                    ? DatosPrecipitacion.noDisponible(latitud, longitud, "Open-Meteo devolvió una respuesta vacía.")
+                    : procesar(cuerpo, latitud, longitud, fecha);
             if (datos.disponible()) {
-                cache.put(clave, new EntradaCache(datos.fechaConsulta(), datos));
+                cache.put(clave, new EntradaCache(fecha, cuerpo));
+                if (almacen != null) {
+                    almacen.guardar("openmeteo:" + clave, "OPEN_METEO", cuerpo, fecha);
+                }
                 return datos;
             }
             // Si la consulta falla pero existe caché previa, se devuelve marcada como
             // desactualizada para que la evaluación pueda degradar la confianza.
-            if (entrada != null) {
-                DatosPrecipitacion previa = entrada.datos;
-                return new DatosPrecipitacion(
-                        true, previa.latitud(), previa.longitud(), previa.fuente(),
-                        previa.fechaConsulta(), previa.lluvia24hMm(), previa.lluvia72hMm(),
-                        previa.maxLluviaHorariaMm(), previa.serie(),
-                        "Open-Meteo no respondió; se muestran datos en caché de "
-                                + previa.fechaConsulta() + ". " + datos.advertencia()
-                );
-            }
-            return datos;
+            DatosPrecipitacion previa = previa(entrada, latitud, longitud, datos.advertencia());
+            return previa != null ? previa : datos;
         } catch (Exception e) {
             log.warn("No se pudo consultar Open-Meteo para {},{}: {}", latitud, longitud, e.getMessage());
-            if (entrada != null) {
-                DatosPrecipitacion previa = entrada.datos;
-                return new DatosPrecipitacion(
-                        true, previa.latitud(), previa.longitud(), previa.fuente(),
-                        previa.fechaConsulta(), previa.lluvia24hMm(), previa.lluvia72hMm(),
-                        previa.maxLluviaHorariaMm(), previa.serie(),
-                        "Open-Meteo no respondió; se muestran datos en caché de "
-                                + previa.fechaConsulta() + "."
-                );
+            DatosPrecipitacion previa = previa(entrada, latitud, longitud, null);
+            if (previa != null) {
+                return previa;
             }
             return DatosPrecipitacion.noDisponible(latitud, longitud,
                     "No se pudo consultar Open-Meteo: " + e.getMessage());
         }
     }
 
-    // Consulta Open-Meteo y calcula la lluvia acumulada a 24 h y 72 h y la máxima horaria.
-    @SuppressWarnings("unchecked")
-    private DatosPrecipitacion consultar(double latitud, double longitud) {
-        Map<String, Object> respuesta = restClient.get()
+    // Datos de la copia anterior con una advertencia, o null si no hay copia utilizable.
+    private DatosPrecipitacion previa(EntradaCache entrada, double latitud, double longitud, String detalle) {
+        if (entrada == null) {
+            return null;
+        }
+        DatosPrecipitacion p = procesar(entrada.cuerpo, latitud, longitud, entrada.fechaConsulta);
+        if (!p.disponible()) {
+            return null;
+        }
+        return new DatosPrecipitacion(
+                true, p.latitud(), p.longitud(), p.fuente(),
+                p.fechaConsulta(), p.lluvia24hMm(), p.lluvia72hMm(),
+                p.maxLluviaHorariaMm(), p.serie(),
+                "Open-Meteo no respondió; se muestran datos en caché de "
+                        + p.fechaConsulta() + "." + (detalle != null ? " " + detalle : "")
+        );
+    }
+
+    // Consulta Open-Meteo y devuelve el cuerpo JSON crudo.
+    private String consultar(double latitud, double longitud) {
+        return restClient.get()
                 .uri(uriBuilder -> uriBuilder
                         .queryParam("latitude", latitud)
                         .queryParam("longitude", longitud)
@@ -120,10 +178,18 @@ public class OpenMeteoCliente implements ProveedorPrecipitacion {
                         .queryParam("timezone", "UTC")
                         .build())
                 .retrieve()
-                .body(new ParameterizedTypeReference<Map<String, Object>>() {
-                });
+                .body(String.class);
+    }
 
-        if (respuesta == null) {
+    // Calcula la lluvia acumulada a 24 h y 72 h y la máxima horaria a partir del JSON crudo.
+    private DatosPrecipitacion procesar(String cuerpo, double latitud, double longitud, Instant fechaConsulta) {
+        Object parseado;
+        try {
+            parseado = ClienteApiGeoglows.Json.parse(cuerpo);
+        } catch (RuntimeException e) {
+            return DatosPrecipitacion.noDisponible(latitud, longitud, "Open-Meteo devolvió un JSON ilegible.");
+        }
+        if (!(parseado instanceof Map<?, ?> respuesta)) {
             return DatosPrecipitacion.noDisponible(latitud, longitud, "Open-Meteo devolvió una respuesta vacía.");
         }
 
@@ -182,7 +248,7 @@ public class OpenMeteoCliente implements ProveedorPrecipitacion {
 
         return new DatosPrecipitacion(
                 true, latitud, longitud, "Open-Meteo (api.open-meteo.com)",
-                ahora, redondear(lluvia24), redondear(lluvia72), redondear(maxHoraria),
+                fechaConsulta, redondear(lluvia24), redondear(lluvia72), redondear(maxHoraria),
                 List.copyOf(serie), null
         );
     }
@@ -206,7 +272,7 @@ public class OpenMeteoCliente implements ProveedorPrecipitacion {
         return Math.round(valor * 100.0) / 100.0;
     }
 
-    // Entrada de la caché: datos obtenidos y el instante de la consulta.
-    private record EntradaCache(Instant fechaConsulta, DatosPrecipitacion datos) {
+    // Entrada de la caché: cuerpo JSON de Open-Meteo y el instante de la descarga.
+    private record EntradaCache(Instant fechaConsulta, String cuerpo) {
     }
 }

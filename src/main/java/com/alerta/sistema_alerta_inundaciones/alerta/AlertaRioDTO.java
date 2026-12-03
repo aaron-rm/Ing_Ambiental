@@ -33,6 +33,7 @@ public class AlertaRioDTO {
     private Instant fechaEvaluacion;
     private Instant fechaEmisionCaudal;
     private Instant fechaActualizacionPrecipitacion;
+    private Instant fechaDescargaCaudal;
     private String fuenteCaudal;
     private String fuentePrecipitacion;
     private String fuenteUmbrales;
@@ -779,5 +780,23 @@ public class AlertaRioDTO {
      */
     public void setCaudalMedido(Double caudalMedido) {
         this.caudalMedido = caudalMedido;
+    }
+
+    /**
+     * Devuelve la hora en que se descargó de GEOGloWS el pronóstico usado.
+     *
+     * @return hora de descarga a la copia local, o {@code null} si se desconoce
+     */
+    public Instant getFechaDescargaCaudal() {
+        return fechaDescargaCaudal;
+    }
+
+    /**
+     * Establece la hora en que se descargó de GEOGloWS el pronóstico usado.
+     *
+     * @param fechaDescargaCaudal hora de descarga a la copia local
+     */
+    public void setFechaDescargaCaudal(Instant fechaDescargaCaudal) {
+        this.fechaDescargaCaudal = fechaDescargaCaudal;
     }
 }

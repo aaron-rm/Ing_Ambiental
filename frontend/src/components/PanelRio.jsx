@@ -31,6 +31,33 @@ function Lista({ titulo, items, clase }) {
   )
 }
 
+const formatoHora = new Intl.DateTimeFormat('es-PA', {
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+})
+
+// Fecha ISO a «3 dic., 09:15» en la hora local; null si falta o no es válida.
+function hora(iso) {
+  if (!iso) return null
+  const f = new Date(iso)
+  return Number.isNaN(f.getTime()) ? null : formatoHora.format(f)
+}
+
+// Línea con la hora de los datos guardados en el servidor (descarga local).
+function HoraDatos({ d }) {
+  const caudal = hora(d.fechaDescargaCaudal)
+  const emision = hora(d.fechaEmisionCaudal)
+  const lluvia = hora(d.fechaActualizacionPrecipitacion)
+  if (!caudal && !emision && !lluvia) return null
+  const partes = []
+  if (caudal) partes.push(`caudal descargado ${caudal}`)
+  if (emision) partes.push(`pronóstico GEOGLOWS emitido ${emision}`)
+  if (lluvia) partes.push(`lluvia descargada ${lluvia}`)
+  return <p className="k hora-datos">Datos: {partes.join(' · ')}</p>
+}
+
 /**
  * Panel informativo y de control para un río seleccionado.
  *
@@ -107,6 +134,7 @@ export default function PanelRio({
           )}
           {d.simulacion && <span className="insignia insignia--sim">SIMULACIÓN</span>}
           {titulo}
+          {!d.simulacion && <HoraDatos d={d} />}
           <p className="k">El pronóstico corresponde a un punto de referencia del modelo GEOGLOWS (círculo en el mapa, ubicación aproximada), no a todo el cauce.</p>
 
           {esAdmin && mostrarSimulacion && (
