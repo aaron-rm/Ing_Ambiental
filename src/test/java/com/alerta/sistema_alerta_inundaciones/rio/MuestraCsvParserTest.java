@@ -35,6 +35,21 @@ class MuestraCsvParserTest {
     }
 
     @Test
+    void parseaCsvDeExcelConPuntoYComaBomYComaDecimal() {
+        String csv = "\uFEFFfecha;parametro;valor;unidad;nota\r\n"
+                + "2026-11-20T01:09:00Z;Caudal;12.3;m³/s;\r\n"
+                + "2026-11-20T01:01:00Z;Caudal;12,5;m³/s;\"nota; con punto y coma\"\r\n";
+
+        List<MuestraCsvParser.FilaMuestra> filas = MuestraCsvParser.parsear(csv, AHORA_FIJO);
+
+        assertEquals(2, filas.size());
+        assertEquals(12.3, filas.get(0).valor(), 1e-9);
+        assertEquals("m³/s", filas.get(0).unidad());
+        assertEquals(12.5, filas.get(1).valor(), 1e-9);
+        assertEquals("nota; con punto y coma", filas.get(1).nota());
+    }
+
+    @Test
     void rechazaCabeceraInvalida() {
         String csv = "fecha,parametro,valor,unidad\n2026-11-20,pH,7.1,u\n";
 

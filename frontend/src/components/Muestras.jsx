@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api.js'
 import { useAuth } from '../auth.jsx'
-import { aCsv, CABECERA_MUESTRAS, descargarCsv, hoyIso, nombreArchivo } from '../csv.js'
+import { aCsv, CABECERA_MUESTRAS, descargarCsv, hoyIso, leerCsv, nombreArchivo, SEPARADOR } from '../csv.js'
 
 function ahoraLocal() {
   const d = new Date()
@@ -230,12 +230,12 @@ export default function Muestras({ rioId, nombre, onMuestras }) {
     setMsgCsv('')
     setErrorCsv('')
     try {
-      const texto = await file.text()
+      const texto = await leerCsv(file)
       const resp = await api(`/api/rios/${rioId}/muestras/csv`, {
         method: 'POST',
         token,
         raw: texto,
-        contentType: 'text/csv',
+        contentType: 'text/csv; charset=utf-8',
       })
       const n = resp?.insertadas ?? resp
       setMsgCsv(`${n} muestra${n === 1 ? '' : 's'} guardada${n === 1 ? '' : 's'}`)
@@ -250,14 +250,12 @@ export default function Muestras({ rioId, nombre, onMuestras }) {
 
   const descargarPlantilla = (e) => {
     e.preventDefault()
-    const contenido = 'fecha,parametro,valor,unidad,nota\n2026-11-24T12:00:00Z,pH,7.2,,Muestra en puente\n2026-11-24T12:00:00Z,Caudal,12.5,m³/s,Estación hidrológica\n'
-    const blob = new Blob([contenido], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `plantilla_muestras_rio_${rioId}.csv`
-    a.click()
-    URL.revokeObjectURL(url)
+    // Mismo formato que la exportación: «;», UTF-8 con BOM; se abre en columnas en Excel.
+    const filas = [
+      ['2026-11-24T12:00:00Z', 'pH', 7.2, '', 'Muestra en puente'],
+      ['2026-11-24T12:00:00Z', 'Caudal', 12.5, 'm³/s', 'Estación hidrológica'],
+    ]
+    descargarCsv(`plantilla_muestras_rio_${rioId}.csv`, aCsv(CABECERA_MUESTRAS, filas))
   }
 
   return (
@@ -480,7 +478,7 @@ export default function Muestras({ rioId, nombre, onMuestras }) {
             {errorCsv && <p className="error" role="alert" style={{ whiteSpace: 'pre-wrap' }}>{errorCsv}</p>}
 
             <p className="k" style={{ marginTop: 8 }}>
-              Cabecera esperada: <code>fecha,parametro,valor,unidad,nota</code> ·{' '}
+              Cabecera esperada: <code>{CABECERA_MUESTRAS.join(SEPARADOR)}</code> (separado por «;»; también se acepta «,») ·{' '}
               <a href="#descargar" onClick={descargarPlantilla}>Descargar plantilla</a>
             </p>
           </div>
