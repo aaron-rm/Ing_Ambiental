@@ -28,6 +28,66 @@ log_ok()    { echo -e "${C_VERDE}[✓]${C_RESET} $*"; }
 log_aviso() { echo -e "${C_AMARILLO}[!]${C_RESET} $*"; }
 log_error() { echo -e "${C_ROJO}[ERROR]${C_RESET} $*"; }
 
+# En Windows, el servicio NAT de Hyper-V/WSL/Docker reserva bloques de puertos.
+# Un puerto reservado no aparece como ocupado por ningún proceso, pero Java no
+# puede abrirlo y Spring Boot informa "Port ... was already in use".
+puerto_reservado_windows() {
+    local puerto="$1"
+    command -v netsh.exe >/dev/null 2>&1 || return 1
+    netsh.exe interface ipv4 show excludedportrange protocol=tcp 2>/dev/null \
+        | tr -d '\r' \
+        | awk -v p="$puerto" '$1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && p+0 >= $1+0 && p+0 <= $2+0 { hallado=1 } END { exit !hallado }'
+}
+
+aviso_puerto_reservado() {
+    log_error "Solución rápida (PowerShell como administrador):"
+    log_error "    net stop winnat"
+    log_error "    net start winnat"
+    log_error "Solución permanente (como administrador, y reiniciar la PC):"
+    log_error "    netsh int ipv4 set dynamic tcp start=49152 num=16384"
+    log_error "    netsh int ipv6 set dynamic tcp start=49152 num=16384"
+}
+
+# Muestra la causa real de un fallo de arranque del backend a partir de su log.
+mostrar_error_backend() {
+    local log="$1"
+    [[ -f "$log" ]] || return 0
+    local causa=""
+
+    # 1. Informe de Spring Boot ("APPLICATION FAILED TO START"): Description + Action.
+    if grep -aq 'APPLICATION FAILED TO START' "$log"; then
+        causa=$(awk '
+            /APPLICATION FAILED TO START/ { dentro=1; next }
+            dentro && /^\[INFO\] -+$|BUILD FAILURE/ { exit }
+            dentro && NF && !/^\*+$/ { print }
+        ' "$log" | tr -d '\r')
+    fi
+
+    # 2. Excepciones, errores de compilación de Maven o de PostgreSQL.
+    if [[ -z "$causa" ]]; then
+        causa=$(grep -aE 'Caused by:|FATAL|password authentication failed|database "[^"]+" does not exist|Connection refused|no pg_hba|Unable to determine Dialect|COMPILATION ERROR|\[ERROR\] .*\.java|^\[ERROR\] [^ ]' "$log" \
+            | grep -avE 'Re-run Maven|For more information|Help 1|^\[ERROR\] *$|To see the full stack trace' \
+            | tr -d '\r' | tail -n 12 || true)
+    fi
+
+    # 3. Sin patrón reconocido: últimas líneas del log.
+    if [[ -z "$causa" ]]; then
+        causa=$(tail -n 15 "$log" | tr -d '\r')
+    fi
+
+    log_error "Causa:"
+    while IFS= read -r linea; do log_error "  $linea"; done <<< "$causa"
+
+    if grep -aq 'Port 8081 was already in use' "$log"; then
+        if puerto_reservado_windows 8081; then
+            log_error "El puerto 8081 está reservado por Windows (Hyper-V/WSL/Docker), no por otro programa."
+            aviso_puerto_reservado
+        else
+            log_error "Otro proceso estaba usando el puerto 8081 al arrancar. Ciérrelo o reintente."
+        fi
+    fi
+}
+
 # Opciones por línea de comandos
 USAR_TUNEL=true
 ABRIR_NAVEGADOR=true
@@ -475,17 +535,29 @@ if (echo > /dev/tcp/127.0.0.1/8081) >/dev/null 2>&1; then
         exit 1
     fi
 else
+    if puerto_reservado_windows 8081; then
+        log_error "Windows tiene reservado el puerto 8081 (rango excluido por Hyper-V/WSL/Docker)."
+        aviso_puerto_reservado
+        exit 1
+    fi
+
     log_info "Iniciando backend Spring Boot en http://localhost:8081..."
     (cd "$raiz" && bash mvnw spring-boot:run > "$dir_logs/backend.log" 2>&1) &
     PID_BACKEND=$!
 
     # Esperar a que el backend responda en /api/push/config (hasta 90 s;
     # una laptop con Maven en frío puede tardar más que un equipo ya compilado).
+    # Si el proceso de Maven termina antes, se deja de esperar: ya falló.
     backend_listo=false
+    backend_murio=false
     printf "  Esperando backend"
     for _ in {1..90}; do
         if curl -sf http://localhost:8081/api/push/config >/dev/null 2>&1; then
             backend_listo=true
+            break
+        fi
+        if ! kill -0 "$PID_BACKEND" 2>/dev/null; then
+            backend_murio=true
             break
         fi
         printf "."
@@ -496,16 +568,13 @@ else
     if [[ "$backend_listo" == "true" ]]; then
         log_ok "Backend iniciado y listo en http://localhost:8081."
     else
-        log_error "El backend no pudo iniciar a tiempo. Revise el log: $dir_logs/backend.log"
-        if [[ -f "$dir_logs/backend.log" ]]; then
-            log_error "Causa probable:"
-            causas=$(grep -aE 'Caused by|FATAL|password authentication|does not exist|Connection refused|no pg_hba|HikariPool|Unable to determine Dialect' "$dir_logs/backend.log" | tail -n 12 || true)
-            if [[ -n "$causas" ]]; then
-                while IFS= read -r linea; do log_error "  $linea"; done <<< "$causas"
-            else
-                tail -n 10 "$dir_logs/backend.log" | while IFS= read -r linea; do log_error "  $linea"; done
-            fi
+        if [[ "$backend_murio" == "true" ]]; then
+            log_error "El backend se detuvo durante el arranque."
+        else
+            log_error "El backend no respondió en 90 s."
         fi
+        log_error "Log completo: $dir_logs/backend.log"
+        mostrar_error_backend "$dir_logs/backend.log"
         exit 1
     fi
 fi
