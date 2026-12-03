@@ -37,6 +37,25 @@ class RegistradorRiosEstacionesTest {
     }
 
     @Test
+    void usaTildesEnLaSubcuenca() {
+        EstacionCaudal canones = new EstacionCaudal("CAN", "Los Cañones", "Cuenca Gatun.Ciri Grande",
+                9.0, -80.0, "D@CAN", null, List.of(1L), null);
+        assertEquals("Los Cañones (Cirí Grande)", RegistradorRiosEstaciones.nombreRio(canones));
+    }
+
+    @Test
+    void corrigeUnNombreDanadoPorLaCodificacion() {
+        RioRepository repo = mock(RioRepository.class);
+        Rio danado = new Rio("Chico (Chag??es)", TRAMO_CHAGRES, 9.26, -79.51);
+        danado.setGeometria("{}");
+        when(repo.findFirstByGeoglowsId(TRAMO_CHAGRES)).thenReturn(Optional.of(danado));
+
+        assertEquals(1, registrador(repo).registrar());
+        assertEquals("Chico (Chagres)", danado.getNombre());
+        verify(repo).save(danado);
+    }
+
+    @Test
     void guardaElRioConElTramoDelCatalogo() {
         RioRepository repo = mock(RioRepository.class);
         when(repo.findFirstByGeoglowsId(TRAMO_CHAGRES)).thenReturn(Optional.empty());

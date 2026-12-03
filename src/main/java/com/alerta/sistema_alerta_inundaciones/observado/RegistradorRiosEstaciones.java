@@ -104,11 +104,12 @@ public class RegistradorRiosEstaciones implements ApplicationRunner {
 
     // Devuelve true si creó o modificó el río.
     private boolean registrarEstacion(EstacionCaudal e, Long reachId) {
+        String nombre = nombreRio(e);
         Optional<Rio> mismoTramo = rioRepository.findFirstByGeoglowsId(reachId);
         if (mismoTramo.isPresent()) {
-            return completarGeometria(mismoTramo.get());
+            boolean renombrado = repararNombre(mismoTramo.get(), e, nombre);
+            return completarGeometria(mismoTramo.get()) || renombrado;
         }
-        String nombre = nombreRio(e);
         Optional<Rio> anterior = rioRepository.findAll().stream()
                 .filter(r -> r.getLatitud() != null && r.getLongitud() != null)
                 .filter(r -> CatalogoEstacionesCaudal.distanciaKm(r.getLatitud(), r.getLongitud(),
@@ -133,6 +134,35 @@ public class RegistradorRiosEstaciones implements ApplicationRunner {
         log.info("Río {} para la estación {} (tramo {}).", anterior.isPresent() ? "actualizado" : "creado",
                 e.identificador(), reachId);
         return true;
+    }
+
+    /**
+     * Corrige el nombre de un río de estación si quedó dañado (con "?" o "\uFFFD", por ejemplo tras
+     * restaurar un respaldo por una tubería que no usa UTF-8) o si es el nombre automático anterior,
+     * sin tildes. Un nombre cambiado a mano y sano se respeta.
+     */
+    boolean repararNombre(Rio rio, EstacionCaudal e, String nombre) {
+        String actual = rio.getNombre();
+        if (actual == null || actual.equals(nombre)) {
+            return false;
+        }
+        String sub = e.subcuenca();
+        String automaticoAnterior = sub == null ? e.nombre() : e.nombre() + " (" + sub + ")";
+        if (!tieneCaracteresDanados(actual) && !actual.equals(automaticoAnterior)) {
+            return false;
+        }
+        log.info("Nombre del río {} corregido: \"{}\" -> \"{}\".", rio.getId(), actual, nombre);
+        rio.setNombre(nombre);
+        rioRepository.save(rio);
+        return true;
+    }
+
+    /**
+     * @param texto texto a revisar
+     * @return true si tiene "?" o el carácter de reemplazo, señal de una codificación rota
+     */
+    static boolean tieneCaracteresDanados(String texto) {
+        return texto != null && (texto.indexOf('?') >= 0 || texto.indexOf('\uFFFD') >= 0);
     }
 
     private boolean completarGeometria(Rio rio) {
@@ -165,9 +195,22 @@ public class RegistradorRiosEstaciones implements ApplicationRunner {
      * @return nombre de hasta 100 caracteres
      */
     static String nombreRio(EstacionCaudal e) {
-        String sub = e.subcuenca();
+        String sub = conTildes(e.subcuenca());
         String nombre = sub == null ? e.nombre() : e.nombre() + " (" + sub + ")";
         return nombre.length() > 100 ? nombre.substring(0, 100) : nombre;
+    }
+
+    // El portal del Canal escribe las subcuencas sin tildes; para mostrarlas se usan las correctas.
+    private static final java.util.Map<String, String> TILDES = java.util.Map.of(
+            "Ciri Grande", "Cirí Grande",
+            "Pequeni", "Pequení",
+            "Boqueron", "Boquerón",
+            "Gatun", "Gatún",
+            "Gatun Sur", "Gatún Sur",
+            "Gatun Local", "Gatún Local");
+
+    static String conTildes(String subcuenca) {
+        return subcuenca == null ? null : TILDES.getOrDefault(subcuenca, subcuenca);
     }
 
     /** @return estaciones del catálogo (para pruebas) */
