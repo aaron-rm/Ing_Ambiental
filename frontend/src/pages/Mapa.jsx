@@ -360,12 +360,15 @@ export default function Mapa() {
 
         <MapContainer center={[9.0, -79.5]} zoom={10} className="mapa" zoomControl={false}>
           <ZoomControl position="bottomright" />
-          {/* Mosaicos de OpenStreetMap a su tamaño real (256 px). Antes se estiraban a 512 px y se
-              veían pixelados; CARTO en alta resolución ya exige clave de API, así que no se usa. */}
+          {/* Cada mosaico de 256 px se pinta a 512 px pidiendo un nivel de zoom menos:
+              la geografía coincide y los nombres de calles y lugares se ven al doble de tamaño. */}
           <TileLayer
-            attribution='&copy; colaboradores de <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+            attribution="&copy; colaboradores de OpenStreetMap"
             url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-            maxZoom={19}
+            tileSize={512}
+            zoomOffset={-1}
+            minZoom={1}
+            maxZoom={20}
           />
           <LimpiarAnimacion />
           <RedimensionarMapa />
