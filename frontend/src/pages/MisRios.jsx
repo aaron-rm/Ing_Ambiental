@@ -13,7 +13,7 @@ import { useAuth } from '../auth.jsx'
 import BotonPush from '../components/BotonPush.jsx'
 import BotonSimular from '../components/BotonSimular.jsx'
 import PanelRio from '../components/PanelRio.jsx'
-import { fmt, visual } from '../estados.js'
+import { diaDelPico, enCuantosDias, fmt, visualRio } from '../estados.js'
 
 /**
  * Vista con el listado de ríos a los que el usuario está suscrito para recibir notificaciones.
@@ -30,13 +30,14 @@ export default function MisRios() {
   const esAdmin = usuario?.rol === 'ADMIN'
 
   const cargarEstado = useCallback(
-    (rioId, forzar = false) => {
+    (rioId, forzar = false, cola = false) => {
       setEstados((e) => ({ ...e, [rioId]: { ...e[rioId], cargando: true, error: '' } }))
       // Lo guardado en caché se muestra al instante y se refresca en segundo plano.
       pedirConCache(CLAVES.estado(rioId), `/api/alertas/rio/${rioId}`, {
         tiempos: TIEMPOS.estado,
         token,
         forzar,
+        cola,
         alDato: (dto) => setEstados((e) => ({ ...e, [rioId]: { dto, cargando: false, error: '' } })),
       })
         .then(() => setEstados((e) => (e[rioId]?.cargando ? { ...e, [rioId]: { ...e[rioId], cargando: false } } : e)))
@@ -58,7 +59,8 @@ export default function MisRios() {
         l.forEach((r) => {
           if (pedidos.has(r.rioId)) return
           pedidos.add(r.rioId)
-          cargarEstado(r.rioId)
+          // En segundo plano y de pocos en pocos, para que ningún pedido se quede esperando tanto que se corte.
+          cargarEstado(r.rioId, false, true)
         })
       },
     }).catch((e) => activo && setError(e.message))
@@ -92,7 +94,8 @@ export default function MisRios() {
       <ul className="tarjetas">
         {lista?.map((r) => {
           const e = estados[r.rioId]
-          const v = visual(e?.dto)
+          const v = visualRio(e)
+          const pico = diaDelPico(e?.dto)
           const abre = abierto === r.rioId
           return (
             <li key={r.rioId} className="tarjeta">
@@ -100,11 +103,30 @@ export default function MisRios() {
                 <h2>{r.nombre}</h2>
                 <span className="insignia" style={{ '--est-fondo': v.fondo, '--est-color': v.color }}>{v.etiqueta}</span>
               </div>
-              <p className="k">
-                Caudal actual {fmt(e?.dto?.caudalActualOInicial)} m³/s · pico previsto {fmt(e?.dto?.caudalMaximoPronosticado)} m³/s
-              </p>
+              {e?.dto ? (
+                <p className="k">
+                  Caudal actual {fmt(e.dto.caudalActualOInicial)} m³/s · pico previsto {fmt(e.dto.caudalMaximoPronosticado)} m³/s
+                  {pico ? ` ${enCuantosDias(pico.fecha)}` : ''}
+                </p>
+              ) : e?.error ? (
+                <p className="error" role="alert">
+                  No se pudo consultar ({e.error}).{' '}
+                  <button type="button" className="btn btn--sec btn--chico" onClick={() => cargarEstado(r.rioId, true)}>Reintentar</button>
+                </p>
+              ) : (
+                <p className="k">Consultando el pronóstico…</p>
+              )}
               <div className="tarjeta__acciones">
-                <button type="button" className="btn btn--sec btn--chico" aria-expanded={abre} onClick={() => setAbierto(abre ? null : r.rioId)}>
+                <button
+                  type="button"
+                  className="btn btn--sec btn--chico"
+                  aria-expanded={abre}
+                  onClick={() => {
+                    setAbierto(abre ? null : r.rioId)
+                    // Al abrirlo, si aún no tiene datos, se pide directo sin esperar a la cola.
+                    if (!abre && !e?.dto) cargarEstado(r.rioId, true)
+                  }}
+                >
                   {abre ? 'Ocultar detalle' : 'Ver estado y pronóstico'}
                 </button>
                 <Link className="btn btn--sec btn--chico" to={`/?rio=${r.rioId}`}>Ver en el mapa</Link>

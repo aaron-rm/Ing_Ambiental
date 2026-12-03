@@ -5,9 +5,9 @@
  * Exporta el componente PanelRio por defecto.
  */
 
-import { useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useAuth } from '../auth.jsx'
-import { fechaCorta, fmt, visual } from '../estados.js'
+import { diaDelPico, enCuantosDias, fechaCorta, fmt, visual } from '../estados.js'
 import BotonPush from './BotonPush.jsx'
 import BotonSimular from './BotonSimular.jsx'
 import ComparacionCaudal from './ComparacionCaudal.jsx'
@@ -65,10 +65,12 @@ export default function PanelRio({
 }) {
   const { usuario, token } = useAuth()
   const v = visual(d)
-  const diaPico = useMemo(
-    () => (d?.pronosticoDiario ?? []).reduce((m, x) => (!m || x.caudalMaximo > m.caudalMaximo ? x : m), null),
-    [d],
-  )
+  const diaPico = useMemo(() => diaDelPico(d), [d])
+  // Muestras del río (las carga la sección «Muestras y mediciones»); se guardan con su río
+  // para no mezclar las de un río anterior al cambiar de selección.
+  const [muestras, setMuestras] = useState({ rioId: null, lista: [] })
+  const alCargarMuestras = useCallback((lista) => setMuestras({ rioId, lista }), [rioId])
+  const muestrasRio = muestras.rioId === rioId ? muestras.lista : []
 
   const peligro = Boolean(d && (d.nivelAlerta === 'ALERTA' || d.nivelAlerta === 'EMERGENCIA'))
   const caudalGrafico = diaPico?.caudalMaximo ?? d?.caudalMaximoPronosticado
@@ -113,12 +115,20 @@ export default function PanelRio({
 
           <div className="cifras">
             <div><p className="k">Caudal actual</p><p className="v">{fmt(d.caudalActualOInicial)} m³/s</p></div>
-            <div><p className="k">Pico pronosticado</p><p className="v">{fmt(d.caudalMaximoPronosticado)} m³/s</p></div>
+            <div>
+              <p className="k">Pico pronosticado</p>
+              <p className="v">{fmt(d.caudalMaximoPronosticado)} m³/s</p>
+              {diaPico && (
+                <p className="k">
+                  <strong>{enCuantosDias(diaPico.fecha)}</strong> · {fechaCorta(diaPico.fecha)}
+                </p>
+              )}
+            </div>
             <div><p className="k">Lluvia 24 h</p><p className="v v--chico">{fmt(d.lluvia24hMm, 0)} mm</p></div>
             <div><p className="k">Lluvia 72 h</p><p className="v v--chico">{fmt(d.lluvia72hMm, 0)} mm</p></div>
           </div>
 
-          {rioId && <ComparacionCaudal key={`obs-${rioId}`} rioId={rioId} simulado={d.caudalActualOInicial} />}
+          {rioId && <ComparacionCaudal key={`obs-${rioId}`} rioId={rioId} simulado={d.caudalActualOInicial} muestras={muestrasRio} />}
 
           <p className="k">
             Día de mayor caudal{diaPico ? `: ${fechaCorta(diaPico.fecha)}` : ''} (nivel relativo)
@@ -155,7 +165,7 @@ export default function PanelRio({
         </>
       )}
 
-      {rioId && <Muestras key={rioId} rioId={rioId} />}
+      {rioId && <Muestras key={rioId} rioId={rioId} nombre={nombre || d?.nombreRio} onMuestras={alCargarMuestras} />}
     </div>
   )
 }

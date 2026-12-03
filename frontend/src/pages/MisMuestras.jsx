@@ -2,13 +2,14 @@
  * @file MisMuestras.jsx
  * Página con las muestras registradas en todos los ríos.
  * El INVESTIGADOR ve solo las suyas; el ADMIN ve las de todos y puede filtrar por responsable.
- * Permite editar (excepto la fecha) y eliminar cada muestra.
+ * Permite editar (excepto la fecha), eliminar cada muestra y exportar a CSV lo que se ve con los filtros.
  * Exporta el componente MisMuestras por defecto.
  */
 
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../api.js'
 import { useAuth } from '../auth.jsx'
+import { aCsv, descargarCsv, hoyIso } from '../csv.js'
 
 function fechaLocalCorta(iso) {
   if (!iso) return ''
@@ -70,6 +71,15 @@ export default function MisMuestras() {
   const visibles = muestras.filter(
     (m) => (!filtroResp || m.responsable === filtroResp) && (!filtroRio || String(m.rioId) === filtroRio),
   )
+
+  // Exporta lo filtrado, con el río y el responsable de cada muestra.
+  const exportarCsv = () => {
+    const filas = visibles.map((m) => [m.rioNombre, m.fecha, m.parametro, m.valor, m.unidad, m.nota, m.responsable])
+    descargarCsv(
+      `muestras_${hoyIso()}.csv`,
+      aCsv(['rio', 'fecha', 'parametro', 'valor', 'unidad', 'nota', 'responsable'], filas),
+    )
+  }
 
   const empezarEdicion = (m) => {
     setEditandoId(m.id)
@@ -162,6 +172,9 @@ export default function MisMuestras() {
             </label>
           )}
           <span className="k">{visibles.length} muestra{visibles.length === 1 ? '' : 's'}</span>
+          <button type="button" className="btn btn--sec btn--chico btn--auto" onClick={exportarCsv} disabled={!visibles.length}>
+            Exportar CSV
+          </button>
         </div>
       )}
 
