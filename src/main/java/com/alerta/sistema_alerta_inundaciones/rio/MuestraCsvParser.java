@@ -83,7 +83,7 @@ public final class MuestraCsvParser {
                 .toList();
         if (!CABECERA_ESPERADA.equals(cabecera)) {
             throw new IllegalArgumentException(
-                    "Cabecera CSV inválida. Se esperaba: fecha,parametro,valor,unidad,nota.");
+                    "Cabecera CSV inválida. Se esperaba: fecha;parametro;valor;unidad;nota (también se acepta con comas).");
         }
 
         int filasDatos = lineas.size() - 1;

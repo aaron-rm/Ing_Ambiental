@@ -3,22 +3,28 @@
  * Utilidades para exportar muestras a CSV y descargarlas desde el navegador.
  */
 
-// Encierra el valor entre comillas si contiene separador, comillas o saltos de línea.
+/**
+ * Separador de columnas. Excel en español (y en la configuración regional de Panamá) usa «;»:
+ * con comas, al abrir el archivo todo quedaba en una sola columna.
+ */
+export const SEPARADOR = ';'
+
+// Encierra el valor entre comillas si contiene separador, comas, comillas o saltos de línea.
 function celda(v) {
   if (v === null || v === undefined) return ''
   const s = String(v)
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  return /[";,\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
 /**
- * Convierte filas en texto CSV (separado por comas, fin de línea \n).
+ * Convierte filas en texto CSV separado por «;», una fila por medición y fin de línea \r\n (el de Excel).
  *
  * @param {string[]} cabecera - Nombres de las columnas.
  * @param {Array<Array<*>>} filas - Valores de cada fila, en el orden de la cabecera.
  * @returns {string} Contenido CSV.
  */
 export function aCsv(cabecera, filas) {
-  return [cabecera, ...filas].map((f) => f.map(celda).join(',')).join('\n') + '\n'
+  return [cabecera, ...filas].map((f) => f.map(celda).join(SEPARADOR)).join('\r\n') + '\r\n'
 }
 
 /**
@@ -38,6 +44,23 @@ export function descargarCsv(nombre, contenido) {
   a.click()
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+/**
+ * Lee un archivo CSV como texto. Se intenta UTF-8; si el archivo no es UTF-8 válido (por ejemplo,
+ * guardado en Excel como «CSV (delimitado por comas)», que usa Windows-1252), se lee en esa
+ * codificación para no perder caracteres como «³» o las tildes.
+ *
+ * @param {File} archivo
+ * @returns {Promise<string>}
+ */
+export async function leerCsv(archivo) {
+  const bytes = await archivo.arrayBuffer()
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes)
+  }
 }
 
 /** Cabecera que acepta la subida de CSV: un archivo exportado se puede volver a subir tal cual. */
