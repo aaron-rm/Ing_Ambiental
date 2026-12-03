@@ -85,3 +85,18 @@ export function nombreArchivo(texto) {
 export function hoyIso() {
   return new Date().toISOString().slice(0, 10)
 }
+
+/**
+ * Descarga una sola muestra como CSV, con la misma cabecera y formato que la exportación completa,
+ * para poder volver a subirla tal cual en su río.
+ *
+ * @param {{id:*, fecha:string, parametro:string, valor:*, unidad?:string, nota?:string}} m - Muestra.
+ * @param {string} nombreRio - Nombre del río (para el nombre del archivo).
+ */
+export function descargarMuestra(m, nombreRio) {
+  const dia = String(m.fecha || '').slice(0, 10) || hoyIso()
+  descargarCsv(
+    `muestra_${nombreArchivo(nombreRio)}_${nombreArchivo(m.parametro)}_${dia}_${m.id}.csv`,
+    aCsv(CABECERA_MUESTRAS, [[m.fecha, m.parametro, m.valor, m.unidad, m.nota]]),
+  )
+}

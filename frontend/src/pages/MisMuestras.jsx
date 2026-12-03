@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../api.js'
 import { useAuth } from '../auth.jsx'
-import { aCsv, CABECERA_MUESTRAS, descargarCsv, hoyIso, nombreArchivo } from '../csv.js'
+import { aCsv, CABECERA_MUESTRAS, descargarCsv, descargarMuestra, hoyIso, nombreArchivo } from '../csv.js'
 
 function fechaLocalCorta(iso) {
   if (!iso) return ''
@@ -247,6 +247,9 @@ export default function MisMuestras() {
                     {esAdmin && <td>{m.responsable || '—'}</td>}
                     <td>{m.nota || '—'}</td>
                     <td><div className="acciones-muestra">
+                      <button type="button" className="btn btn--chico btn--sec" onClick={() => descargarMuestra(m, m.rioNombre)} title="Descargar solo esta muestra en CSV">
+                        CSV
+                      </button>
                       <button type="button" className="btn btn--chico btn--sec" onClick={() => empezarEdicion(m)} disabled={borrandoId === m.id}>
                         Editar
                       </button>
