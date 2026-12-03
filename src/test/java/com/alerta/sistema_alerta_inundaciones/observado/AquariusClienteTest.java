@@ -91,6 +91,30 @@ class AquariusClienteTest {
     }
 
     @Test
+    void estacionConSoloAforosPideMasDiasYAvisaQueEsUnAforo() {
+        EstacionCaudal gatuncillo = new EstacionCaudal(
+                "GTC", "Gatuncillo", null, 9.10, -79.50, "Discharge.Field Visits@GTC", null, List.of(), null);
+        java.time.LocalDate fin = java.time.LocalDate.now(PANAMA).plusDays(1);
+        String inicio = fin.minusDays(121).toString();
+        String hace3Semanas = LocalDateTime.now(PANAMA).minusDays(21)
+                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        String csv = "#Bulk Export - Points as recorded,\n,GTC\n,Gatuncillo\n,Discharge.Field Visits\n"
+                + "Timestamp (UTC-05:00),Value (ft^3/s)\n" + hace3Semanas + ",77.1\n";
+
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer servidor = MockRestServiceServer.bindTo(builder).build();
+        servidor.expect(requestTo(containsString("StartTime=" + inicio)))
+                .andRespond(withSuccess(csv, MediaType.TEXT_PLAIN));
+
+        CaudalObservadoDTO datos = cliente(builder, List.of(gatuncillo)).obtener(null, null, 9.10, -79.50);
+
+        assertTrue(datos.disponible());
+        assertEquals(2.18, datos.caudalActual());
+        assertTrue(datos.advertencia().startsWith("Aforo manual del "), datos.advertencia());
+        servidor.verify();
+    }
+
+    @Test
     void sinEstacionCercanaNoConsultaElPortal() {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer servidor = MockRestServiceServer.bindTo(builder).build();
