@@ -162,6 +162,9 @@ public class AlertaService {
         DatosRiesgoTramo datos = proveedorDatos.obtener(reachId, nombreRio, latitud, longitud);
         EvaluacionRiesgo evaluacion = evaluador.evaluar(datos);
         AlertaRioDTO dto = mapear(datos, evaluacion);
+        if (clienteGeoglows != null) {
+            clienteGeoglows.fechaDescargaPronostico(reachId).ifPresent(dto::setFechaDescargaCaudal);
+        }
         eventoRepository.findTopByReachIdOrderByFechaCreacionDesc(reachId)
                 .ifPresent(evento -> dto.setAlertaEventoId(evento.getId()));
         return dto;
